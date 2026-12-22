@@ -1,0 +1,8 @@
+{
+  "verify": {
+    "install": "",
+    "lint": "",
+    "test": ""
+  },
+  "notes": "Fill in the commands crews must run before opening a PR. Keep in sync with AGENTS.md."
+}
