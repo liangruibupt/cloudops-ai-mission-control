@@ -4,21 +4,16 @@ This repository is worked on by a remote fleet of GitHub Copilot cloud agents. A
 
 ## Verify commands
 
-> **Not set yet: this project has no code yet.** The **first requirement** (project scaffold) must
-> choose the stack, add a CI workflow that runs on `pull_request`, and replace the placeholders
-> below and in `.pipeline/config.json` with the real commands. Until then there is nothing to verify:
-> say so in the PR's **Evidence** section.
-
 ```bash
 # install
-TBD: set by the scaffold task (e.g. npm ci | pip install -r requirements.txt)
+pip install -e ".[dev]"
 # lint
-TBD: set by the scaffold task (e.g. npm run lint | ruff check .)
+ruff check .
 # test
-TBD: set by the scaffold task (e.g. npm test | python -m pytest -q)
+python -m pytest -q
 ```
 
-Once they are set, run all of them before you open or update a PR. Paste the commands and the
+Run all of them before you open or update a PR. Paste the commands and the
 summary of their output into the PR's **Evidence** section.
 ## Rules
 

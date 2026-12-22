@@ -1,8 +1,8 @@
 {
   "verify": {
-    "install": "",
-    "lint": "",
-    "test": ""
+    "install": "pip install -e \".[dev]\"",
+    "lint": "ruff check .",
+    "test": "python -m pytest -q"
   },
-  "notes": "Empty on purpose: the project has no code yet. The first requirement (scaffold + CI workflow on pull_request) must fill in install/lint/test here and in AGENTS.md."
+  "notes": "Verification commands match AGENTS.md and run against the Python 3.12 project."
 }
