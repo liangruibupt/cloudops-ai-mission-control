@@ -1,0 +1,38 @@
+name: "Copilot Setup Steps"
+
+# Prepares the Copilot cloud agent's environment before a crew starts. GitHub requires the single
+# job to be named `copilot-setup-steps`. Adapt the steps to this repo's stack (see AGENTS.md).
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/copilot-setup-steps.yml]
+  pull_request:
+    paths: [.github/workflows/copilot-setup-steps.yml]
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Uncomment what this repo needs:
+      # - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      #   with:
+      #     node-version: "22"
+      #     cache: npm
+      # - run: npm ci
+      # - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      #   with:
+      #     python-version: "3.12"
+      # - run: pip install -r requirements.txt
+
+      - name: Show toolchain
+        run: |
+          git --version
+          node --version || true
+          python3 --version || true
