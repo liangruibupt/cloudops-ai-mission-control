@@ -1,0 +1,20 @@
+name: Requirement for the fleet
+description: The cloud leader splits this into crew tasks in this repo.
+title: "[REQ] "
+labels: ["pipeline:requirement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want?
+      description: The outcome, users and constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes, risks, out of scope
