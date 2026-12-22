@@ -4,5 +4,5 @@
     "lint": "",
     "test": ""
   },
-  "notes": "Fill in the commands crews must run before opening a PR. Keep in sync with AGENTS.md."
+  "notes": "Empty on purpose: the project has no code yet. The first requirement (scaffold + CI workflow on pull_request) must fill in install/lint/test here and in AGENTS.md."
 }
