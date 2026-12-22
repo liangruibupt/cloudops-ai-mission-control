@@ -1,0 +1,20 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    database_url: str = "sqlite:///./cloudops.db"
+    redis_url: str | None = None
+    app_env: str | None = None
+    dev_auth_secret: str | None = None
+    ai_provider: str = "mock"
+    anthropic_api_key: str | None = None
+    foundry_endpoint: str | None = None
+    foundry_api_key: str | None = None
+    foundry_deployment: str | None = None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
