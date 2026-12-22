@@ -1,0 +1,140 @@
+from datetime import datetime
+from enum import Enum
+
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, String
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.persistence.base import Base
+
+
+class Role(str, Enum):
+    viewer = "viewer"
+    operator = "operator"
+    admin = "admin"
+
+
+class Provider(str, Enum):
+    azure = "azure"
+    aws = "aws"
+
+
+def enum_type(enum_class: type[Enum]) -> SAEnum:
+    return SAEnum(
+        enum_class,
+        native_enum=False,
+        create_constraint=True,
+        validate_strings=True,
+        values_callable=lambda members: [member.value for member in members],
+    )
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+
+    users: Mapped[list["User"]] = relationship(back_populates="tenant")
+    cloud_accounts: Mapped[list["CloudAccount"]] = relationship(back_populates="tenant")
+    resources: Mapped[list["Resource"]] = relationship(back_populates="tenant")
+    activity_events: Mapped[list["ActivityEvent"]] = relationship(back_populates="tenant")
+    metric_samples: Mapped[list["MetricSample"]] = relationship(back_populates="tenant")
+    incidents: Mapped[list["Incident"]] = relationship(back_populates="tenant")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    role: Mapped[Role] = mapped_column(enum_type(Role))
+
+    tenant: Mapped["Tenant"] = relationship(back_populates="users")
+
+
+class CloudAccount(Base):
+    __tablename__ = "cloud_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    provider: Mapped[Provider] = mapped_column(enum_type(Provider))
+
+    tenant: Mapped["Tenant"] = relationship(back_populates="cloud_accounts")
+    resources: Mapped[list["Resource"]] = relationship(back_populates="cloud_account")
+
+
+class Resource(Base):
+    __tablename__ = "resources"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    cloud_account_id: Mapped[int] = mapped_column(ForeignKey("cloud_accounts.id"))
+    provider: Mapped[Provider] = mapped_column(enum_type(Provider))
+    resource_type: Mapped[str] = mapped_column(String(255))
+    region: Mapped[str] = mapped_column(String(255))
+    state: Mapped[str] = mapped_column(String(255))
+    tags: Mapped[dict] = mapped_column(JSON, default=dict)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    tenant: Mapped["Tenant"] = relationship(back_populates="resources")
+    cloud_account: Mapped["CloudAccount"] = relationship(back_populates="resources")
+    activity_events: Mapped[list["ActivityEvent"]] = relationship(back_populates="resource")
+    metric_samples: Mapped[list["MetricSample"]] = relationship(back_populates="resource")
+    incident_links: Mapped[list["IncidentResource"]] = relationship(back_populates="resource")
+
+
+class ActivityEvent(Base):
+    __tablename__ = "activity_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    resource_id: Mapped[int] = mapped_column(ForeignKey("resources.id"))
+    correlation_id: Mapped[str] = mapped_column(String(255))
+    caller: Mapped[str] = mapped_column(String(255))
+    operation: Mapped[str] = mapped_column(String(255))
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    tenant: Mapped["Tenant"] = relationship(back_populates="activity_events")
+    resource: Mapped["Resource"] = relationship(back_populates="activity_events")
+
+
+class MetricSample(Base):
+    __tablename__ = "metric_samples"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    resource_id: Mapped[int] = mapped_column(ForeignKey("resources.id"))
+    metric_name: Mapped[str] = mapped_column(String(255))
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    value: Mapped[float] = mapped_column(Float)
+
+    tenant: Mapped["Tenant"] = relationship(back_populates="metric_samples")
+    resource: Mapped["Resource"] = relationship(back_populates="metric_samples")
+
+
+class Incident(Base):
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    severity: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(255))
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    summary: Mapped[str] = mapped_column(String)
+
+    tenant: Mapped["Tenant"] = relationship(back_populates="incidents")
+    resource_links: Mapped[list["IncidentResource"]] = relationship(back_populates="incident")
+
+
+class IncidentResource(Base):
+    __tablename__ = "incident_resources"
+
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"), primary_key=True)
+    resource_id: Mapped[int] = mapped_column(ForeignKey("resources.id"), primary_key=True)
+
+    tenant: Mapped["Tenant"] = relationship()
+    incident: Mapped["Incident"] = relationship(back_populates="resource_links")
+    resource: Mapped["Resource"] = relationship(back_populates="incident_links")
