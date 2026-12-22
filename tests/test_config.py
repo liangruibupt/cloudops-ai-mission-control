@@ -1,0 +1,42 @@
+import pytest
+
+from app.core.config import Settings, get_settings
+
+
+@pytest.fixture(autouse=True)
+def clear_settings_cache():
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_settings_defaults(monkeypatch):
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+
+    settings = Settings()
+
+    assert settings.model_dump() == {
+        "database_url": "sqlite:///./cloudops.db",
+        "redis_url": None,
+        "app_env": None,
+        "dev_auth_secret": None,
+        "ai_provider": "mock",
+        "anthropic_api_key": None,
+        "foundry_endpoint": None,
+        "foundry_api_key": None,
+        "foundry_deployment": None,
+    }
+
+
+def test_settings_environment_overrides_and_cache(monkeypatch):
+    values = {name: f"test-{name}" for name in Settings.model_fields}
+    for name, value in values.items():
+        monkeypatch.setenv(name.upper(), value)
+
+    settings = get_settings()
+    assert settings.model_dump() == values
+    monkeypatch.setenv("AI_PROVIDER", "changed")
+    assert get_settings() is settings
+    get_settings.cache_clear()
+    assert get_settings().ai_provider == "changed"

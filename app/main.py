@@ -2,19 +2,15 @@ from importlib import metadata
 
 from fastapi import FastAPI
 
-app = FastAPI()
+from app.api.routes import router
+
+__all__ = ["app", "create_app", "metadata"]
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def create_app() -> FastAPI:
+    app = FastAPI()
+    app.include_router(router)
+    return app
 
 
-@app.get("/version")
-def version() -> dict[str, str]:
-    name = "cloudops-ai-mission-control"
-    try:
-        package_version = metadata.version(name)
-    except metadata.PackageNotFoundError:
-        package_version = "0.0.0"
-    return {"name": name, "version": package_version}
+app = create_app()
