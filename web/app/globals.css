@@ -10,3 +10,26 @@
 button:not(:disabled), a {
   cursor: pointer;
 }
+
+:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 3px;
+}
+
+.dark {
+  color-scheme: dark;
+  background: #0f172a;
+  color: #f1f5f9;
+}
+
+.dark .shell-header,
+.dark main .bg-white,
+.dark .search-results {
+  background-color: #1e293b;
+  color: #f1f5f9;
+  border-color: #475569;
+}
+
+.dark main .text-slate-600 {
+  color: #cbd5e1;
+}
