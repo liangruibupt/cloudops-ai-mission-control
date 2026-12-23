@@ -78,3 +78,17 @@ tenant-scoped functions in `app.cloud.queries` expose the same queries to servic
 Anthropic requires `ANTHROPIC_API_KEY`; Foundry requires `FOUNDRY_ENDPOINT`,
 `FOUNDRY_API_KEY`, and `FOUNDRY_DEPLOYMENT`. Configured stubs do not make network
 calls and raise `NotImplementedError` until a real integration is added.
+
+## Agent tools
+
+`app.ai.tools.TOOLS` maps tool names to definitions with `execute(context, arguments)`.
+Construct `ToolContext` with an authenticated `Principal` and a database session;
+never construct the principal from model-supplied arguments. `get_tool_definitions()`
+returns Anthropic-format schemas. Each tool checks the principal's role and tenant,
+returns JSON-compatible data or an `error` with a code and message, and treats
+stored content as untrusted. Reports and remediation use stored evidence and
+recommendations; missing recommendations are reported rather than invented.
+
+Approval requests are stored as JSON investigation notes with type
+`approval_request` and status `pending`. They do not operate on cloud resources;
+the real approval workflow and execution are deferred to phase 5.
