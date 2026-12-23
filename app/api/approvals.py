@@ -11,6 +11,7 @@ from app.auth.dependencies import (
     require_permission,
     scoped_select,
 )
+from app.core.audit import record_audit
 from app.domain import approvals
 from app.persistence.models import (
     ApprovalOperation,
@@ -84,10 +85,23 @@ def _decide(request_id: int, body: Decision, principal: Principal, session: Sess
             destination: ApprovalStatus):
     item = approvals.get_request(session, principal, request_id)
     try:
-        return approvals.transition(session, item, destination, principal=principal,
+        item = approvals.transition(session, item, destination, principal=principal,
                                     comment=body.comment)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if destination == ApprovalStatus.approved:
+        try:
+            from app.workflows.automation import enqueue_automation
+
+            enqueue_automation(item.id)
+        except Exception:  # noqa: BLE001
+            record_audit(
+                session, tenant_id=item.tenant_id, actor_user_id=principal.user_id,
+                event_type="automation.enqueue", action="enqueue", outcome="failure",
+                resource_type="approval_request", resource_id=str(item.id),
+                details={"error": "Automation enqueue failed; will retry."},
+            )
+    return item
 
 
 @router.post("/{request_id}/approve", response_model=ApprovalResponse)

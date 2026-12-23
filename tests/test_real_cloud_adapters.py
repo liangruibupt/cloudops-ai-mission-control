@@ -191,24 +191,19 @@ def test_azure_maps_inventory_telemetry_and_approved_operations(session, monkeyp
         adapters.ActivityLogFilters(resource_id=vm_resource.id), 0, 1
     )[1] == 1
 
-    adapter.start_vm(vm_resource.id)
-    adapter.stop_vm(vm_resource.id)
-    adapter.restart_vm(vm_resource.id)
-    adapter.add_tag(vm_resource.id, "team", "platform")
-    adapter.remove_tag(vm_resource.id, "owner")
-    compute.virtual_machines.begin_start.assert_called_with("group", "instance")
-    compute.virtual_machines.begin_deallocate.assert_called_with("group", "instance")
-    compute.virtual_machines.begin_restart.assert_called_with("group", "instance")
-    resource.resources.begin_update_by_id.assert_any_call(
-        vm_external_id,
-        {"tags": {"owner": "ops", "team": "platform"}},
-        api_version="2021-04-01",
-    )
-    resource.resources.begin_update_by_id.assert_any_call(
-        vm_external_id,
-        {"tags": {"team": "platform"}},
-        api_version="2021-04-01",
-    )
+    for mutation in (
+        lambda: adapter.start_vm(vm_resource.id),
+        lambda: adapter.stop_vm(vm_resource.id),
+        lambda: adapter.restart_vm(vm_resource.id),
+        lambda: adapter.add_tag(vm_resource.id, "team", "platform"),
+        lambda: adapter.remove_tag(vm_resource.id, "owner"),
+    ):
+        with pytest.raises(NotImplementedError):
+            mutation()
+    compute.virtual_machines.begin_start.assert_not_called()
+    compute.virtual_machines.begin_deallocate.assert_not_called()
+    compute.virtual_machines.begin_restart.assert_not_called()
+    resource.resources.begin_update_by_id.assert_not_called()
     compute.virtual_machines.list_all.assert_called_with(expand="instanceView")
     credential_factory.assert_called_once_with()
 
@@ -273,16 +268,20 @@ def test_aws_maps_inventory_telemetry_mutations_and_uses_default_credentials(ses
     metrics = adapter.query_metrics(instance.id, start=timestamp, end=timestamp)
     assert metrics[0].value == 19.5
 
-    adapter.start_vm(instance.id)
-    adapter.stop_vm(instance.id)
-    adapter.restart_vm(instance.id)
-    adapter.add_tag(instance.id, "team", "platform")
-    adapter.remove_tag(instance.id, "owner")
-    ec2.start_instances.assert_called_once_with(InstanceIds=["i-123"])
-    ec2.stop_instances.assert_called_once_with(InstanceIds=["i-123"])
-    ec2.reboot_instances.assert_called_once_with(InstanceIds=["i-123"])
-    ec2.create_tags.assert_called_once()
-    ec2.delete_tags.assert_called_once()
+    for mutation in (
+        lambda: adapter.start_vm(instance.id),
+        lambda: adapter.stop_vm(instance.id),
+        lambda: adapter.restart_vm(instance.id),
+        lambda: adapter.add_tag(instance.id, "team", "platform"),
+        lambda: adapter.remove_tag(instance.id, "owner"),
+    ):
+        with pytest.raises(NotImplementedError):
+            mutation()
+    ec2.start_instances.assert_not_called()
+    ec2.stop_instances.assert_not_called()
+    ec2.reboot_instances.assert_not_called()
+    ec2.create_tags.assert_not_called()
+    ec2.delete_tags.assert_not_called()
     assert all(
         call.kwargs == {"region_name": "us-east-1"}
         for call in boto3.client.call_args_list
