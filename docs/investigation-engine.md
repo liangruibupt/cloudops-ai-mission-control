@@ -28,13 +28,15 @@ The following are evidence criteria, not a probability or a root-cause finding:
   not all met.
 * **Low:** all other cases.
 
-Contradictions are failed/canceled statuses in the selected deallocation chain,
-different nonempty callers in that chain, or multiple correlation IDs among VM
-deallocations in the window. An observed started/succeeded pair is only a
+Contradictions are failed/canceled statuses in the selected deallocation or its
+chain, different nonempty callers in that chain, or different raw correlation ID
+values (including missing values) among VM deallocations in the window. An
+observed started/succeeded pair is only a
 bounded, operational definition of chain completeness: the engine cannot prove
 the upstream logs themselves are complete. Missing criteria and contradictions
 are reported as gaps. A deallocation request is a hypothesis, never a definitive
-root cause; absent a deallocation event there is no hypothesis.
+root cause; absent a deallocation event or when there is a contradiction there
+is no hypothesis. Any metric sample on the VM counts toward metric availability.
 
 Each timeline item is persisted as an incident evidence item and activity
 events are also linked to the incident. Existing links and evidence are retained

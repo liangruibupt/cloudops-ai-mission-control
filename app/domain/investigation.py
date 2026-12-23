@@ -113,10 +113,14 @@ def investigate_vm_deallocation(
         str(e.payload.get("status", "")).strip().casefold()
         for e in chain_deallocations if isinstance(e.payload, dict)
     }
+    target_status = (
+        str(target.payload.get("status", "")).strip().casefold()
+        if target and isinstance(target.payload, dict) else ""
+    )
     callers = {e.caller.strip().casefold() for e in chain_deallocations if e.caller.strip()}
     caller = target.caller.strip() or None if target else None
     contradictory = bool(
-        statuses & {"failed", "failure", "canceled", "cancelled"}
+        (statuses | {target_status}) & {"failed", "failure", "canceled", "cancelled"}
         or len(callers) > 1
         or len({e.correlation_id for e in deallocations}) > 1
     )
@@ -144,7 +148,7 @@ def investigate_vm_deallocation(
     hypothesis = (
         "The observed deallocation request may have contributed to the VM deallocation; "
         "the reason and authorization remain unconfirmed."
-        if target else None
+        if target and not contradictory else None
     )
     steps = (
         "Verify the caller identity and authorization.",
@@ -152,7 +156,10 @@ def investigate_vm_deallocation(
         "Inspect VM metrics and state around the requested time.",
     )
     timeline = [
-        TimelineEntry(_utc(e.timestamp), "observation", e.id, f"Activity: {e.operation}")
+        TimelineEntry(
+            _utc(e.timestamp), "observation", e.id,
+            f"Resource {e.resource_id}: {e.operation}",
+        )
         for e in events
     ] + [
         TimelineEntry(

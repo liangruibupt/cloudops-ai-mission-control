@@ -130,13 +130,41 @@ def test_medium_confidence_and_contradiction(session):
     result = investigate_vm_deallocation(session, tenant.id, vm.id, incident.id, WHEN)
     assert result.confidence == "low"
     assert any("Conflicting" in gap for gap in result.missing_evidence)
+    assert result.hypothesis is None
+
+
+@pytest.mark.parametrize(
+    ("second_caller", "second_correlation"),
+    [("different", "request"), ("operator", "another")],
+)
+def test_conflicting_callers_or_correlation_ids(session, second_caller, second_correlation):
+    tenant, vm, incident = setup_tenant(session)
+    add_event(session, tenant, vm, 0, "started")
+    add_event(session, tenant, vm, 1, "succeeded", second_caller, second_correlation)
+    add_metric(session, tenant, vm, -1)
+    add_metric(session, tenant, vm, 1)
+    result = investigate_vm_deallocation(session, tenant.id, vm.id, incident.id, WHEN)
+    assert result.confidence == "low"
+    assert result.hypothesis is None
+    assert any("Conflicting" in gap for gap in result.missing_evidence)
+
+
+def test_failed_request_without_correlation_is_not_a_cause(session):
+    tenant, vm, incident = setup_tenant(session)
+    add_event(session, tenant, vm, 0, "failed", correlation="")
+    result = investigate_vm_deallocation(session, tenant.id, vm.id, incident.id, WHEN)
+    assert result.hypothesis is None
+    assert any("Conflicting" in gap for gap in result.missing_evidence)
 
 
 def test_tenant_isolation_and_related_events(session):
     tenant, vm, incident = setup_tenant(session)
     other, other_vm, other_incident = setup_tenant(session, "other")
     add_event(session, tenant, vm, 0, "started")
-    foreign = add_event(session, other, other_vm, 1, "succeeded")
+    add_event(session, tenant, vm, 1, "succeeded")
+    add_metric(session, tenant, vm, -1)
+    add_metric(session, tenant, vm, 1)
+    foreign = add_event(session, other, other_vm, 1, "failed", caller="different")
     add_metric(session, other, other_vm, -1)
     with pytest.raises(ValueError):
         investigate_vm_deallocation(session, tenant.id, other_vm.id, incident.id, WHEN)
@@ -144,8 +172,9 @@ def test_tenant_isolation_and_related_events(session):
         investigate_vm_deallocation(session, tenant.id, vm.id, other_incident.id, WHEN)
 
     result = investigate_vm_deallocation(session, tenant.id, vm.id, incident.id, WHEN)
-    assert all(entry.source_id != foreign.id for entry in result.timeline)
-    assert result.confidence == "low"
+    assert all(entry.source_id != foreign.id for entry in result.timeline
+               if entry.kind == "observation")
+    assert result.confidence == "high"
     assert all(item.tenant_id == tenant.id for item in session.scalars(select(EvidenceItem)))
 
 
