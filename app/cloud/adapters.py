@@ -340,19 +340,47 @@ class AzureAdapter(CloudAdapter):
         return pieces[group_index + 1], pieces[vm_index + 1], resource
 
     def start_vm(self, resource_id: int) -> Resource | None:
-        raise NotImplementedError
+        group, name, resource = self._vm_parts(resource_id)
+        self._compute.virtual_machines.begin_start(group, name).result()
+        resource.state = "running"
+        return resource
 
     def stop_vm(self, resource_id: int) -> Resource | None:
-        raise NotImplementedError
+        group, name, resource = self._vm_parts(resource_id)
+        self._compute.virtual_machines.begin_deallocate(group, name).result()
+        resource.state = "deallocated"
+        return resource
 
     def restart_vm(self, resource_id: int) -> Resource | None:
-        raise NotImplementedError
+        group, name, resource = self._vm_parts(resource_id)
+        self._compute.virtual_machines.begin_restart(group, name).result()
+        return resource
 
     def add_tag(self, resource_id: int, key: str, value: str) -> Resource | None:
-        raise NotImplementedError
+        resource = self.get_resource(resource_id)
+        if resource is None:
+            raise ValueError(f"Azure resource {resource_id} was not found")
+        resource.tags[key] = value
+        self._resources.resources.begin_update_by_id(
+            self._resource_ids[resource_id],
+            {"tags": resource.tags},
+            api_version="2021-04-01",
+        ).result()
+        self._tag_cache[self._resource_ids[resource_id]] = resource.tags.copy()
+        return resource
 
     def remove_tag(self, resource_id: int, key: str) -> Resource | None:
-        raise NotImplementedError
+        resource = self.get_resource(resource_id)
+        if resource is None:
+            raise ValueError(f"Azure resource {resource_id} was not found")
+        resource.tags.pop(key, None)
+        self._resources.resources.begin_update_by_id(
+            self._resource_ids[resource_id],
+            {"tags": resource.tags},
+            api_version="2021-04-01",
+        ).result()
+        self._tag_cache[self._resource_ids[resource_id]] = resource.tags.copy()
+        return resource
 
 
 class AwsAdapter(CloudAdapter):
@@ -580,19 +608,41 @@ class AwsAdapter(CloudAdapter):
         return self._resource_ids[resource_id], resource
 
     def start_vm(self, resource_id: int) -> Resource | None:
-        raise NotImplementedError
+        instance_id, resource = self._instance_id(resource_id)
+        self._ec2.start_instances(InstanceIds=[instance_id])
+        resource.state = "pending"
+        return resource
 
     def stop_vm(self, resource_id: int) -> Resource | None:
-        raise NotImplementedError
+        instance_id, resource = self._instance_id(resource_id)
+        self._ec2.stop_instances(InstanceIds=[instance_id])
+        resource.state = "stopping"
+        return resource
 
     def restart_vm(self, resource_id: int) -> Resource | None:
-        raise NotImplementedError
+        instance_id, resource = self._instance_id(resource_id)
+        self._ec2.reboot_instances(InstanceIds=[instance_id])
+        return resource
 
     def add_tag(self, resource_id: int, key: str, value: str) -> Resource | None:
-        raise NotImplementedError
+        resource = self.get_resource(resource_id)
+        if resource is None:
+            raise ValueError(f"AWS resource {resource_id} was not found")
+        self._ec2.create_tags(
+            Resources=[self._resource_ids[resource_id]], Tags=[{"Key": key, "Value": value}]
+        )
+        resource.tags[key] = value
+        return resource
 
     def remove_tag(self, resource_id: int, key: str) -> Resource | None:
-        raise NotImplementedError
+        resource = self.get_resource(resource_id)
+        if resource is None:
+            raise ValueError(f"AWS resource {resource_id} was not found")
+        self._ec2.delete_tags(
+            Resources=[self._resource_ids[resource_id]], Tags=[{"Key": key}]
+        )
+        resource.tags.pop(key, None)
+        return resource
 
 
 class SimulatedCloudAdapter(CloudAdapter):
