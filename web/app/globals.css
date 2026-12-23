@@ -23,13 +23,22 @@ button:not(:disabled), a {
 }
 
 .dark .shell-header,
-.dark main .bg-white,
+.dark .bg-white,
 .dark .search-results {
   background-color: #1e293b;
   color: #f1f5f9;
   border-color: #475569;
 }
 
-.dark main .text-slate-600 {
+.dark .text-slate-600 {
   color: #cbd5e1;
+}
+
+.dark button.bg-white:hover {
+  background-color: #334155;
+}
+
+.dark a[href="#main-content"]:focus {
+  background-color: white;
+  color: #0f172a;
 }

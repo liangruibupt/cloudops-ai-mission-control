@@ -47,6 +47,9 @@ describe("dashboard", () => {
     expect(screen.getByText("Health score").nextSibling).toHaveTextContent("65");
     expect(screen.getByText("Estimated monthly spend (simulated)").nextSibling).toHaveTextContent("USD 42.50, EUR 10.00");
     expect(await screen.findByText("cpu")).toBeInTheDocument();
+    await user.click(screen.getByText("View cpu data"));
+    expect(screen.getByRole("table", { name: "cpu time series data" })).toHaveTextContent("2026-01-01T00:00:00Z");
+    expect(screen.getByRole("table", { name: "cpu time series data" })).toHaveTextContent("40");
     expect(screen.getByRole("link", { name: "View aws resources (8)" })).toHaveAttribute("href", "/resources?cloud=aws");
     await user.selectOptions(screen.getByLabelText("Provider"), "aws");
     await user.type(screen.getByLabelText("Type"), "vm");
