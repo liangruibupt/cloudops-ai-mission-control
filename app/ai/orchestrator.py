@@ -15,6 +15,7 @@ from app.ai.providers import (
     ProviderError,
     ProviderTimeout,
     ToolCall,
+    Usage,
 )
 from app.ai.tools import TOOLS, Arguments, PositiveId, Tool, ToolContext
 from app.core.config import get_settings
@@ -173,6 +174,7 @@ def _conclusion(result, text, evidence):
             setattr(result, key, [item for item in items if isinstance(item, str)])
     if missing:
         result.missing_evidence.append("Some conclusions lacked supported evidence citations.")
+        result.confidence = "low"
     if not evidence:
         result.missing_evidence.append("No tool evidence was obtained.")
 
@@ -217,7 +219,7 @@ def run_investigation(
         except (ProviderError, TimeoutError):
             result.status = "provider_error"
             break
-        if not isinstance(response, AIResponse) or not all(
+        if not isinstance(response, AIResponse) or not isinstance(response.usage, Usage) or not all(
             type(n) is int and n >= 0
             for n in (response.usage.input_tokens, response.usage.output_tokens)
         ):

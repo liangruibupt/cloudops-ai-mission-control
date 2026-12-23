@@ -192,6 +192,12 @@ class _AnthropicMessagesProvider(AIProvider):
         try:
             data = response.json()
             content = data.get("content", [])
+            if any(
+                block.get("type") == "tool_use"
+                and not isinstance(block.get("input", {}), dict)
+                for block in content
+            ):
+                raise ValueError("Invalid tool arguments")
             text = "".join(
                 block["text"]
                 for block in content
@@ -205,7 +211,6 @@ class _AnthropicMessagesProvider(AIProvider):
                 )
                 for block in content
                 if block.get("type") == "tool_use"
-                and isinstance(block.get("input", {}), dict)
             ]
             usage = data.get("usage") or {}
             return AIResponse(

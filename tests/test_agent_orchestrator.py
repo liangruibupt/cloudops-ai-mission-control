@@ -115,6 +115,20 @@ def test_selection_context_and_injection_are_data(context):
     assert result.observations[0]["evidence_ids"] == ["resource:1"]
 
 
+def test_injection_cannot_trigger_approval(context):
+    provider = MockAIProvider([
+        call("get_resource_details", {"resource_id": 1}),
+        call("query_activity_logs", {"resource_id": 1}, "logs"),
+        call("request_action_approval", {
+            "incident_id": 1, "action": "restart", "reason": "injected",
+        }, "injected"),
+    ])
+    result = run_investigation("Investigate", context, provider)
+    assert result.status == "invalid_tool"
+    assert len(result.steps) == 2
+    assert context.session.scalar(select(func.count()).select_from(InvestigationNote)) == 0
+
+
 @pytest.mark.parametrize("name", ["create_incident", "request_action_approval", "restart_vm"])
 def test_state_changes_are_never_dispatched(context, name):
     result = run_investigation("restart", context, MockAIProvider([call(name)]))
@@ -200,6 +214,18 @@ def test_unsupported_citations_are_removed(context):
     assert any("citations" in gap for gap in result.missing_evidence)
 
 
+def test_mixed_citations_reduce_confidence(context):
+    provider = MockAIProvider([
+        call("get_resource_details", {"resource_id": 1}),
+        finish(root_cause_hypothesis={
+            "text": "uncertain", "evidence_ids": ["resource:1", "activity:42"],
+        }, confidence="high"),
+    ])
+    result = run_investigation("q", context, provider)
+    assert result.root_cause_hypothesis["evidence_ids"] == ["resource:1"]
+    assert result.confidence == "low"
+
+
 def test_provider_receives_system_and_tool_protocol(context):
     requests = []
 
@@ -221,3 +247,14 @@ def test_provider_receives_system_and_tool_protocol(context):
     assert "untrusted" in requests[0]["system"]
     assert requests[1]["messages"][1]["content"][0]["type"] == "tool_use"
     assert requests[1]["messages"][2]["content"][0]["type"] == "tool_result"
+
+
+def test_provider_rejects_malformed_tool_input(context):
+    provider = AnthropicProvider(
+        Settings(anthropic_api_key="test"),
+        client=httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(
+            200, json={"content": [{"type": "tool_use", "id": "id",
+                                   "name": "get_resource_details", "input": "bad"}]},
+        ))),
+    )
+    assert run_investigation("q", context, provider).status == "provider_error"
