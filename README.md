@@ -1,5 +1,34 @@
 # CloudOps AI Mission Control
 
+## Local startup
+
+Prerequisites: Docker Engine and Docker Compose. No cloud credentials are needed.
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Open the web UI at http://localhost:3000 and the API at http://localhost:8000
+(health check: http://localhost:8000/health; API docs: http://localhost:8000/docs).
+PostgreSQL and Redis are available only inside the Compose network. The database
+uses a default, local-only development password; this setup is not for production.
+If overriding `POSTGRES_PASSWORD`, use URL-safe characters and set it before the
+database volume is created. Changing it later does not update an existing volume.
+The API migrates the database and seeds it only when it is empty, so restarting
+preserves existing data.
+
+`NEXT_PUBLIC_API_BASE_URL` is embedded in the web build; rebuild the web image
+after changing it. The API does not yet implement authentication or the resources
+endpoint. The web app's optional `NEXT_PUBLIC_DEV_TOKEN` is sent only in Next.js
+development mode, not by this Compose production build; never use a real secret
+in a `NEXT_PUBLIC_` variable.
+
+To stop the services, run `docker compose down`. To reset all database data,
+including users, run `docker compose down -v`, then start again as above.
+
+## Python development
+
 Requires Python 3.12 or newer.
 
 ```bash
