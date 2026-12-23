@@ -32,7 +32,7 @@ MODELS = (
 TIME_FIELDS = {"last_synced_at", "timestamp", "detected_at"}
 
 
-def seed_database(seed: int, reset: bool = False) -> None:
+def seed_database(seed: int, reset: bool = False, if_empty: bool = False) -> bool:
     dataset = generate(seed)
     command.upgrade(
         Config(str(Path(__file__).resolve().parents[2] / "alembic.ini")), "head"
@@ -45,6 +45,8 @@ def seed_database(seed: int, reset: bool = False) -> None:
         elif any(
             connection.execute(select(table).limit(1)).first() for table in tables
         ):
+            if if_empty:
+                return False
             raise ValueError(
                 "Database is not empty; use --reset to delete existing data."
             )
@@ -69,6 +71,7 @@ def seed_database(seed: int, reset: bool = False) -> None:
                     ),
                     {"table_name": table.name},
                 )
+    return True
 
 
 def main() -> None:
@@ -76,17 +79,26 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     seed_parser = commands.add_parser("seed", help="Seed an empty database.")
     seed_parser.add_argument("--seed", type=int, required=True)
-    seed_parser.add_argument(
+    mode = seed_parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--reset",
         action="store_true",
         help="Delete all existing application data first.",
     )
+    mode.add_argument(
+        "--if-empty",
+        action="store_true",
+        help="Leave existing application data unchanged.",
+    )
     args = parser.parse_args()
     try:
-        seed_database(args.seed, args.reset)
+        seeded = seed_database(args.seed, args.reset, args.if_empty)
     except ValueError as exc:
         parser.exit(1, f"{exc}\n")
-    print(f"Seeded synthetic data with seed {args.seed}.")
+    if seeded:
+        print(f"Seeded synthetic data with seed {args.seed}.")
+    else:
+        print("Database is not empty; existing data was left unchanged.")
 
 
 if __name__ == "__main__":
