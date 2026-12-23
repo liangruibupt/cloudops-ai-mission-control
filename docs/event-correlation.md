@@ -4,10 +4,13 @@
 pure, deterministic grouping function. It accepts ActivityEvent-like objects or
 mappings and a resource adjacency map (`resource_id -> related resource IDs`)
 or an iterable of `ResourceRelationship`-like records. It does not access the
-database. Resource relationships are treated as undirected.
-Events whose tenant IDs differ, or where only one event has a tenant ID, are
-never paired. Tenant IDs should be provided when the input may contain events
-from multiple tenants.
+database. Resource relationships are treated as undirected. An adjacency map
+must already be scoped to one tenant; relationship records carry their own
+`tenant_id`.
+Every event must have a non-empty `tenant_id`, or the function raises
+`ValueError`. Events with different tenant IDs are never paired, even if other
+signals match. Mapped event and relationship fields must be loaded already;
+unloaded ORM columns are rejected rather than triggering database reads.
 
 ## Pair scoring
 
@@ -38,9 +41,11 @@ edges in an undirected graph, and each connected component is one group.
 Consequently, a chain of qualifying pairs can connect two events whose direct
 pair score is below threshold or whose timestamps are more than 10 minutes
 apart. Input events are ordered by normalized UTC timestamp, then event ID,
-then a canonical representation of all public event fields. Mapping keys are
-canonicalized independently of type, and all mapping/object fields participate
-in the tie-break. Naive timestamps are treated as UTC. Groups follow that same
+then a canonical JSON representation of all mapping fields or declared
+ActivityEvent columns. Mapping inputs should use string keys and
+JSON-compatible values. ORM relationship attributes are excluded. Naive
+timestamps are treated as UTC. Mapping inputs must use string keys and JSON
+values; fields deeper than 256 levels are rejected. Groups follow that same
 ordering, so ties do not depend on input order.
 
 Each `CorrelationGroup` exposes:

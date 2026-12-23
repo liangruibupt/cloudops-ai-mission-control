@@ -1,6 +1,6 @@
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 CORRELATION_ID_WEIGHT = 100
@@ -11,6 +11,17 @@ CALLER_WEIGHT = 10
 GROUP_JOIN_THRESHOLD = 30
 TIME_WINDOW = timedelta(minutes=10)
 
+EVENT_FIELDS = (
+    "id",
+    "tenant_id",
+    "resource_id",
+    "correlation_id",
+    "caller",
+    "operation",
+    "timestamp",
+    "payload",
+)
+MAX_EVENT_JSON_DEPTH = 256
 SIGNAL_REASONS = {
     "correlation_id": "shared correlation_id",
     "resource_relationship": "resources are related",
@@ -37,18 +48,22 @@ def correlate_events(
     if not ordered_events:
         return []
 
-    related_pairs = _relationship_pairs(resource_relationships)
+    tenant_ids = [_tenant_id(event) for event in ordered_events]
     timestamps = [_timestamp(_value(event, "timestamp")) for event in ordered_events]
+    related_pairs = _relationship_pairs(resource_relationships)
+    if any(scope is None for scope, _, _ in related_pairs) and len(set(tenant_ids)) > 1:
+        raise ValueError("Resource relationship maps must be tenant-scoped")
     adjacency = [set() for _ in ordered_events]
     pair_scores = []
 
     for left_index, left in enumerate(ordered_events):
         for right_index in range(left_index + 1, len(ordered_events)):
-            right = ordered_events[right_index]
             breakdown = _score_pair(
                 left,
-                right,
+                ordered_events[right_index],
                 related_pairs,
+                tenant_ids[left_index],
+                tenant_ids[right_index],
                 timestamps[left_index],
                 timestamps[right_index],
             )
@@ -74,7 +89,6 @@ def correlate_events(
                     unseen.remove(neighbor)
                     members.add(neighbor)
                     pending.append(neighbor)
-
         group_index = len(member_groups)
         member_groups.append(tuple(ordered_events[index] for index in sorted(members)))
         for index in members:
@@ -83,9 +97,9 @@ def correlate_events(
     scores = [0] * len(member_groups)
     breakdowns: list[dict[str, int]] = [{} for _ in member_groups]
     reasons_by_group: list[set[str]] = [set() for _ in member_groups]
-    for left_index, _, pair_score, pair_breakdown in pair_scores:
+    for left_index, _, score, pair_breakdown in pair_scores:
         group_index = component_for[left_index]
-        scores[group_index] += pair_score
+        scores[group_index] += score
         for signal, weight in pair_breakdown.items():
             breakdown = breakdowns[group_index]
             breakdown[signal] = breakdown.get(signal, 0) + weight
@@ -108,12 +122,12 @@ def _score_pair(
     left: object,
     right: object,
     related_pairs: set[tuple[str, str]],
+    left_tenant: str,
+    right_tenant: str,
     left_timestamp: datetime,
     right_timestamp: datetime,
 ) -> dict[str, int]:
-    left_tenant = _identifier(_value(left, "tenant_id"))
-    right_tenant = _identifier(_value(right, "tenant_id"))
-    if left_tenant != right_tenant and (left_tenant or right_tenant):
+    if left_tenant != right_tenant:
         return {}
 
     breakdown = {}
@@ -124,7 +138,10 @@ def _score_pair(
 
     left_resource = _identifier(_value(left, "resource_id"))
     right_resource = _identifier(_value(right, "resource_id"))
-    if left_resource and right_resource and (left_resource, right_resource) in related_pairs:
+    if left_resource and right_resource and (
+        (left_tenant, left_resource, right_resource) in related_pairs
+        or (None, left_resource, right_resource) in related_pairs
+    ):
         breakdown["resource_relationship"] = RESOURCE_RELATIONSHIP_WEIGHT
 
     if abs(left_timestamp - right_timestamp) <= TIME_WINDOW:
@@ -144,39 +161,111 @@ def _score_pair(
 
 def _relationship_pairs(
     relationships: Mapping[object, Iterable[object]] | Iterable[object],
-) -> set[tuple[str, str]]:
-    pairs = set()
+) -> set[tuple[str | None, str, str]]:
     if isinstance(relationships, Mapping):
         rows = (
-            (resource_id, related_id)
+            (None, resource_id, related_id)
             for resource_id, related_ids in relationships.items()
             for related_id in _as_iterable(related_ids)
         )
     else:
         rows = (
-            (_value(relationship, "resource_id"), _value(relationship, "related_resource_id"))
+            (
+                _relationship_value(relationship, "tenant_id"),
+                _relationship_value(relationship, "resource_id"),
+                _relationship_value(relationship, "related_resource_id"),
+            )
             for relationship in relationships
         )
-
-    for resource_id, related_id in rows:
+    pairs = set()
+    for tenant_id, resource_id, related_id in rows:
+        tenant_key = None if tenant_id is None else _identifier(tenant_id)
         resource_key = _identifier(resource_id)
         related_key = _identifier(related_id)
-        if resource_key and related_key:
-            pairs.add((resource_key, related_key))
-            pairs.add((related_key, resource_key))
+        if not resource_key or not related_key or (tenant_id is not None and not tenant_key):
+            raise ValueError("Resource relationships require tenant and resource IDs")
+        pairs.add((tenant_key, resource_key, related_key))
+        pairs.add((tenant_key, related_key, resource_key))
     return pairs
 
 
-def _as_iterable(value: object) -> Iterable[object]:
-    if isinstance(value, Iterable) and not isinstance(value, (str, bytes)):
+def _event_fields(event: object) -> Mapping:
+    if isinstance(event, Mapping):
+        return event
+    mapper = getattr(type(event), "__mapper__", None)
+    if mapper is not None:
+        state = vars(event).get("_sa_instance_state")
+        loaded = state.dict if state is not None else vars(event)
+        names = [column.key for column in mapper.column_attrs]
+        missing = [name for name in names if name not in loaded]
+        if missing:
+            raise ValueError(f"Mapped event columns must be loaded: {', '.join(missing)}")
+        return {name: loaded[name] for name in names}
+    return {name: _value(event, name) for name in EVENT_FIELDS}
+
+
+def _event_sort_key(event: object) -> tuple:
+    fields = _event_fields(event)
+    tenant_id = _tenant_id(event)
+    timestamp = _timestamp(_value(event, "timestamp")).isoformat()
+    event_id = _value(event, "id")
+    if isinstance(event_id, int):
+        id_key = (0, event_id)
+    elif event_id is None:
+        id_key = (2, "")
+    else:
+        id_key = (1, str(event_id))
+    canonical = json.dumps(
+        _json_value(fields), sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+    return timestamp, id_key, tenant_id, canonical
+
+
+def _json_value(value: object, depth: int = 0) -> object:
+    if depth > MAX_EVENT_JSON_DEPTH:
+        raise ValueError(f"Event fields exceed maximum JSON depth of {MAX_EVENT_JSON_DEPTH}")
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if value is None or isinstance(value, (str, int, float, bool)):
         return value
-    return (value,)
+    if isinstance(value, Mapping):
+        if not all(isinstance(key, str) for key in value):
+            raise TypeError("Event mappings must use string keys")
+        return {key: _json_value(item, depth + 1) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_json_value(item, depth + 1) for item in value]
+    raise TypeError("Event fields must contain JSON-compatible values")
+
+
+def _relationship_value(record: object, name: str) -> object:
+    if isinstance(record, Mapping):
+        if name not in record:
+            raise ValueError(f"Resource relationship is missing {name}")
+    else:
+        state = getattr(record, "__dict__", {}).get("_sa_instance_state")
+        if state is not None and name not in state.dict:
+            raise ValueError(f"Mapped relationship column must be loaded: {name}")
+    value = _value(record, name)
+    if value is None:
+        raise ValueError(f"Resource relationship requires {name}")
+    return value
 
 
 def _value(record: object, name: str) -> object:
     if isinstance(record, Mapping):
         return record.get(name)
+    state = getattr(record, "__dict__", {}).get("_sa_instance_state")
+    if state is not None:
+        return state.dict.get(name)
     return getattr(record, name, None)
+
+
+def _tenant_id(event: object) -> str:
+    value = _value(event, "tenant_id")
+    tenant_id = _identifier(value)
+    if not tenant_id:
+        raise ValueError("Events must include a non-empty tenant_id")
+    return tenant_id
 
 
 def _identifier(value: object) -> str:
@@ -195,45 +284,7 @@ def _timestamp(value: object) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-def _event_sort_key(event: object) -> tuple:
-    timestamp = _timestamp(_value(event, "timestamp")).isoformat()
-    event_id = _value(event, "id")
-    if isinstance(event_id, int):
-        id_key = (0, event_id)
-    elif event_id is None:
-        id_key = (2, "")
-    else:
-        id_key = (1, str(event_id))
-    canonical_fields = json.dumps(_canonical_value(event), sort_keys=True, default=str)
-    return timestamp, id_key, canonical_fields
-
-
-def _canonical_value(value: object) -> object:
-    if isinstance(value, Mapping):
-        entries = [
-            (_canonical_value(key), _canonical_value(item))
-            for key, item in value.items()
-        ]
-        entries.sort(key=lambda pair: json.dumps(pair[0], sort_keys=True, default=str))
-        return {"mapping": entries}
-    if isinstance(value, (list, tuple)):
-        return [_canonical_value(item) for item in value]
-    if isinstance(value, (set, frozenset)):
-        items = [_canonical_value(item) for item in value]
-        return sorted(items, key=lambda item: json.dumps(item, sort_keys=True, default=str))
-    if isinstance(value, datetime):
-        return _timestamp(value).isoformat()
-    if is_dataclass(value) and not isinstance(value, type):
-        return {
-            field.name: _canonical_value(getattr(value, field.name))
-            for field in fields(value)
-        }
-    if hasattr(value, "__dict__"):
-        return {
-            name: _canonical_value(item)
-            for name, item in vars(value).items()
-            if not name.startswith("_")
-        }
-    if value is None or isinstance(value, (str, int, float, bool)):
+def _as_iterable(value: object) -> Iterable[object]:
+    if isinstance(value, Iterable) and not isinstance(value, (str, bytes)):
         return value
-    return str(value)
+    return (value,)
