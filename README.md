@@ -76,12 +76,16 @@ use short-lived dev tokens, HTTPS, and avoid logging query strings.
 
 ## Provider interfaces
 
-`app.cloud.get_cloud_adapter(provider, session, tenant_id)` returns a database-backed
-simulation scoped to the tenant and the `azure` or `aws` provider. Activity and
-metric queries accept optional resource and inclusive time filters; activity also
-supports correlation ID, caller and operation, and metrics support metric name.
-Use `None` for the provider to query both simulated clouds. The Azure and AWS
-interfaces are reserved for future integrations.
+`app.cloud.get_cloud_adapter(provider, session, tenant_id)` defaults to a
+database-backed simulation scoped to the tenant and the `azure` or `aws`
+provider. Set `CLOUD_PROVIDER=azure` with `AZURE_SUBSCRIPTION_ID`, or
+`CLOUD_PROVIDER=aws` with `AWS_REGION`, to select a keyless SDK adapter. Azure
+uses `DefaultAzureCredential`; AWS uses the boto3 default credential chain. No
+cloud keys belong in application settings. Activity and metric queries accept
+optional resource and inclusive time filters; activity also supports correlation
+ID, caller and operation, and metrics support metric name. Use `None` for the
+provider to query both simulated clouds. See [cloud identity setup](docs/cloud-identities.md)
+for least-privilege read and approved-automation roles.
 
 Authenticated users can query `GET /api/v1/activity-logs` and `GET /api/v1/metrics`.
 Both accept `resource_id`, `start`, `end`, `cloud`, `page`, and `page_size`.
