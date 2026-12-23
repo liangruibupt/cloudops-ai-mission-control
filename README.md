@@ -15,9 +15,9 @@
 Prerequisites: Docker Engine and Docker Compose. No cloud credentials are needed.
 
 ```bash
-cp .env.example .env
-# Add POSTGRES_PASSWORD with a unique URL-safe local development password to .env.
+python -m app.auth.init_dev
 docker compose up --build
+docker compose exec api python -m app.auth.dev_token --user operator --ttl 3600
 ```
 
 Open the web UI at http://localhost:3000 and the API at http://localhost:8000
@@ -26,18 +26,18 @@ PostgreSQL and Redis are available only inside the Compose network. The database
 uses the local development password from `.env`; this setup is not for production.
 Set `POSTGRES_PASSWORD` before the database volume is created. Changing it later
 does not update an existing volume.
-The API migrates the database and seeds it only when it is empty, so restarting
-preserves existing data.
+The initializer migrates the database and seeds simulation data only when it is
+empty, so restarting preserves existing data. The helper creates a private
+`.env` with random local secrets and enables idempotent demo-user seeding.
 The settings template documents application environment variables; Compose
 passes only the variables explicitly listed in `compose.yaml` to containers.
 See [deployment](docs/deployment.md) for the topology and configuration limits.
 
-The seed creates no users. The supplied Compose API has no `DEV_AUTH_SECRET`,
-and its production web build does not send development tokens, so protected
-features are not usable out of the box. In addition, the worker defaults to a
-separate SQLite database rather than the API's PostgreSQL database. The API
-does not provide browser CORS handling for the separate web origin. See
-[architecture](docs/architecture.md) and the API-only local demo below.
+The API and worker use the same PostgreSQL database. The token CLI supports the
+seeded demo users described in [development authentication](docs/auth-dev.md).
+The Compose web production build does not send development tokens, so use an
+API client for authenticated requests. See [architecture](docs/architecture.md)
+and the API-only local demo below.
 
 `NEXT_PUBLIC_API_BASE_URL` is embedded in the web build; rebuild the web image
 after changing it. The web app's optional `NEXT_PUBLIC_DEV_TOKEN` is sent only in Next.js
