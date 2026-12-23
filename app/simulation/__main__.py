@@ -1,6 +1,9 @@
 import argparse
 from datetime import datetime
+from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import delete, insert, select, text
 
 from app.persistence.base import Base
@@ -31,7 +34,9 @@ TIME_FIELDS = {"last_synced_at", "timestamp", "detected_at"}
 
 def seed_database(seed: int, reset: bool = False) -> None:
     dataset = generate(seed)
-    Base.metadata.create_all(engine)
+    command.upgrade(
+        Config(str(Path(__file__).resolve().parents[2] / "alembic.ini")), "head"
+    )
     with engine.begin() as connection:
         tables = [model.__table__ for model in (*MODELS, User)]
         if reset:

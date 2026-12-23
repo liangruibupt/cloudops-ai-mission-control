@@ -1,7 +1,8 @@
 import random
 from datetime import UTC, datetime, timedelta
 
-REFERENCE_TIME = datetime(2025, 1, 1, 4, 30, tzinfo=UTC)
+REFERENCE_TIME = datetime(2025, 1, 1, 5, 0, tzinfo=UTC)
+DEALLOCATION_TIME = REFERENCE_TIME - timedelta(minutes=30)
 RESOURCE_TYPES = {
     "azure": ("vm", "resource_group", "subscription", "vnet", "managed_disk"),
     "aws": ("ec2", "vpc", "ebs", "region"),
@@ -96,20 +97,22 @@ def generate(seed: int) -> dict[str, list[dict]]:
     event(
         vm,
         "Microsoft.Compute/virtualMachines/deallocate/action",
-        REFERENCE_TIME,
+        DEALLOCATION_TIME,
         correlation,
         caller,
         status="started",
+        message="Synthetic deallocation request accepted",
     )
     event(
         vm,
         "Microsoft.Compute/virtualMachines/deallocate/action",
-        REFERENCE_TIME + timedelta(minutes=1),
+        DEALLOCATION_TIME + timedelta(minutes=1),
         correlation,
         caller,
         status="succeeded",
+        message="Synthetic deallocation completed",
     )
-    incident(vm, "Azure VM unexpectedly deallocated at 04:30 UTC", REFERENCE_TIME)
+    incident(vm, "Azure VM unexpectedly deallocated at 04:30 UTC", DEALLOCATION_TIME)
 
     for index in range(29):
         summary, operation, azure_type, aws_type = SCENARIOS[index % len(SCENARIOS)]
@@ -157,12 +160,13 @@ def generate(seed: int) -> dict[str, list[dict]]:
                 timestamp=stamp(when),
                 value=round(rng.uniform(5, 95), 2),
             )
-    add(
-        "metric_samples",
-        tenant_id=vm["tenant_id"],
-        resource_id=vm["id"],
-        metric_name="cpu_percent",
-        timestamp=stamp(REFERENCE_TIME + timedelta(minutes=30)),
-        value=0.0,
-    )
+    for offset, value in ((-5, 35.0), (5, 0.0)):
+        add(
+            "metric_samples",
+            tenant_id=vm["tenant_id"],
+            resource_id=vm["id"],
+            metric_name="cpu_percent",
+            timestamp=stamp(DEALLOCATION_TIME + timedelta(minutes=offset)),
+            value=value,
+        )
     return data

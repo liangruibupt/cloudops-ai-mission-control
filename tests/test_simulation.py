@@ -107,7 +107,12 @@ def test_deallocation_scenario_has_correlated_evidence():
         for sample in data["metric_samples"]
         if sample["resource_id"] == resource["id"]
     ]
-    assert min(timestamps) < when < max(timestamps)
+    assert any(
+        when - timedelta(minutes=10) <= timestamp < when for timestamp in timestamps
+    )
+    assert any(
+        when < timestamp <= when + timedelta(minutes=10) for timestamp in timestamps
+    )
 
 
 def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
@@ -126,6 +131,23 @@ def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
 
     result = run()
     assert result.returncode == 0, result.stderr
+    migration = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "alembic",
+            "-c",
+            str(ROOT / "alembic.ini"),
+            "upgrade",
+            "head",
+        ],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert migration.returncode == 0, migration.stderr
     engine = create_engine(database_url)
     with engine.begin() as connection:
         assert connection.scalar(select(func.count()).select_from(Tenant)) == 2
