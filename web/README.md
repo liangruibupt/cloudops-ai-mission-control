@@ -18,6 +18,13 @@ can be bookmarked and restored with browser navigation. Select a resource to
 view its properties, tags, recent activity, and linked relationships at
 `/resources/[id]`. Activity is read-only and shows the latest 20 events.
 
+The incident list links to `/incidents/[id]`, which shows evidence, the
+unconfirmed hypothesis, confidence criteria, remediation and notes. Operators
+and admins can change status, add notes and run an investigation; viewers have
+read-only access. On a resource page, investigation requires an existing
+incident ID and a time in UTC, then opens the incident workspace. The engine
+currently investigates Azure VMs.
+
 The `/cost` dashboard uses the `/api/v1/cost` endpoints to show the current
 month's overview and breakdowns, a 30-day spending trend, 90-day anomalies,
 idle resources, and read-only recommendations. Amounts remain separated by

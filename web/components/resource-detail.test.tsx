@@ -1,8 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ResourceDetail } from "./resource-detail";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const resource = {
   id: 1, name: "Server A", provider: "aws", cloud_account_id: 7,
@@ -93,5 +96,33 @@ describe("resource detail", () => {
     failed = false;
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("No related resources.")).toBeInTheDocument();
+  });
+
+  it("runs an investigation for the resource and navigates to the incident", async () => {
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith("/me")) return Promise.resolve(ok({ role: "operator" }));
+      if (url.endsWith("/investigate")) return Promise.resolve(ok({ synthetic: true }));
+      if (url.endsWith("/1") && !init?.method) return Promise.resolve(ok(resource));
+      return Promise.resolve(ok([]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderDetail();
+    await user.type(await screen.findByLabelText("Incident ID"), "5");
+    fireEvent.change(screen.getByLabelText("Investigation time (UTC)"), { target: { value: "2026-01-01T12:00" } });
+    await user.click(screen.getByRole("button", { name: "Investigate" }));
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/incidents/5"));
+    const call = fetchMock.mock.calls.find(([url]) => url.endsWith("/investigate"));
+    expect(call?.[0]).toContain("/incidents/5/investigate");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ resource_id: 1, when: "2026-01-01T12:00:00.000Z" });
+  });
+
+  it("hides the investigation action for viewers", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(ok(
+      url.endsWith("/me") ? { role: "viewer" } : url.endsWith("/1") ? resource : [],
+    ))));
+    renderDetail();
+    await screen.findByText("No related resources.");
+    expect(screen.queryByRole("button", { name: "Investigate" })).not.toBeInTheDocument();
   });
 });
