@@ -57,15 +57,15 @@ function mockApi() {
 }
 
 const views = [
-  ["dashboard", <DashboardPage />, "View cpu data"],
-  ["resources", <ResourcesPage />, "Server A"],
-  ["resource detail", <ResourceDetail id="1" />, "No related resources."],
-  ["incidents", <IncidentsPage />, "Example incident"],
-  ["incident workspace", <IncidentDetail id="1" />, "No timeline entries."],
-  ["approvals", <ApprovalsPage />, /Approval 1:/],
-  ["automation", <AutomationPage />, "No executions found."],
-  ["audit logs", <AuditLogsPage />, "No audit logs found."],
-  ["cost", <CostPage />, "No trend data available."],
+  ["dashboard", () => <DashboardPage />, "View cpu data"],
+  ["resources", () => <ResourcesPage />, "Server A"],
+  ["resource detail", () => <ResourceDetail id="1" />, "No related resources."],
+  ["incidents", () => <IncidentsPage />, "Example incident"],
+  ["incident workspace", () => <IncidentDetail id="1" />, "No timeline entries."],
+  ["approvals", () => <ApprovalsPage />, /Approval 1:/],
+  ["automation", () => <AutomationPage />, "No executions found."],
+  ["audit logs", () => <AuditLogsPage />, "No audit logs found."],
+  ["cost", () => <CostPage />, "No trend data available."],
 ] as const;
 
 describe.each(["light", "dark"])("accessibility in %s theme", (theme) => {
@@ -78,7 +78,7 @@ describe.each(["light", "dark"])("accessibility in %s theme", (theme) => {
     localStorage.setItem("theme", theme);
     mockApi();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const { container } = render(<QueryClientProvider client={client}><AppShell>{page}</AppShell></QueryClientProvider>);
+    const { container } = render(<QueryClientProvider client={client}><AppShell>{page()}</AppShell></QueryClientProvider>);
     await screen.findByText(ready);
     expect(document.documentElement.classList.contains("dark")).toBe(theme === "dark");
     expect((await axe(container)).violations).toEqual([]);
@@ -94,6 +94,19 @@ describe.each(["light", "dark"])("accessibility in %s theme", (theme) => {
     await user.click(screen.getByRole("button", { name: "Notifications" }));
     await screen.findByLabelText("Ask a question");
     expect(await screen.findByText("No investigations yet.")).toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it("checks search results and an approval decision", async () => {
+    localStorage.setItem("theme", theme);
+    mockApi();
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const { container } = render(<QueryClientProvider client={client}><AppShell><ApprovalsPage /></AppShell></QueryClientProvider>);
+    await user.click(await screen.findByRole("button", { name: /Approval 1:/ }));
+    await screen.findByLabelText("Decision comment");
+    await user.type(screen.getByRole("combobox", { name: "Search resources" }), "server");
+    await screen.findByRole("option", { name: "Server A" });
     expect((await axe(container)).violations).toEqual([]);
   });
 });

@@ -29,7 +29,7 @@ describe("global resource search", () => {
     expect(input).toHaveFocus();
     await user.type(input, "serv");
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(await screen.findByRole("link", { name: "First server" })).toHaveAttribute("href", "/resources/1");
+    expect(await screen.findByRole("option", { name: "First server" })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("q")).toBe("serv");
     await user.keyboard("{ArrowDown}{ArrowDown}");
@@ -39,6 +39,16 @@ describe("global resource search", () => {
     expect(input).toHaveAttribute("aria-expanded", "false");
     fireEvent.focus(input);
     await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("opens a result selected with a pointer", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([{ id: 1, name: "First server" }])));
+    const user = userEvent.setup();
+    renderSearch();
+    await user.type(screen.getByRole("combobox"), "server");
+    await user.click(await screen.findByRole("option", { name: "First server" }));
+    expect(push).toHaveBeenCalledWith("/resources/1");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
