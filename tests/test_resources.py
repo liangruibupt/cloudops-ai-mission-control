@@ -164,6 +164,53 @@ def test_sorting_and_pagination(inventory):
     assert beyond == {"items": [], "total": 100, "page": 5, "page_size": 30}
 
 
+def test_large_inventory_search_filter_sort_and_paging(inventory):
+    client, settings, data = inventory
+    sessions = client.app.dependency_overrides[get_session]()
+    session = next(sessions)
+    try:
+        template = data["resources"][0]
+        session.add_all(
+            Resource(
+                **{
+                    **template,
+                    "id": 201 + index,
+                    "tags": {"name": f"bulk-vm-{index:03}", "team": "bulk"},
+                    "last_synced_at": datetime.fromisoformat(template["last_synced_at"]),
+                }
+            )
+            for index in range(125)
+        )
+        session.commit()
+    finally:
+        sessions.close()
+
+    auth = headers(settings)
+    assert client.get("/api/v1/resources", headers=auth).json()["total"] == 225
+    names = []
+    for page in (1, 2, 3):
+        response = client.get(
+            "/api/v1/resources",
+            params={
+                "q": "bulk-vm",
+                "cloud": "azure",
+                "type": "vm",
+                "tag": "team:bulk",
+                "sort": "-name",
+                "page": page,
+                "page_size": 50,
+            },
+            headers=auth,
+        )
+        assert response.status_code == 200
+        result = response.json()
+        assert result["total"] == 125
+        assert result["page"] == page
+        assert len(result["items"]) == (25 if page == 3 else 50)
+        names.extend(item["name"] for item in result["items"])
+    assert names == [f"bulk-vm-{index:03}" for index in reversed(range(125))]
+
+
 def test_detail_auth_and_tenant_isolation(inventory):
     client, settings, _ = inventory
     assert client.get("/api/v1/resources").status_code == 401
