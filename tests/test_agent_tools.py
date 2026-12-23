@@ -10,12 +10,14 @@ from app.auth.dependencies import Principal
 from app.persistence.base import Base
 from app.persistence.models import (
     ActivityEvent,
+    ApprovalRequest,
+    ApprovalSource,
+    AutomationExecution,
     CloudAccount,
     EvidenceItem,
     Incident,
     IncidentEvent,
     IncidentResource,
-    InvestigationNote,
     MetricSample,
     Provider,
     Resource,
@@ -113,16 +115,15 @@ def test_create_and_pending_approval(contexts):
     }, Role.operator)
     assert created["id"] and created["resource_ids"] == [1]
     approval = execute(contexts, "request_action_approval", {
-        "incident_id": 1, "action": "restart VM", "reason": "restore service",
+        "operation": "restart_vm", "target_resource_id": 1,
     }, Role.operator)
     assert approval["status"] == "pending"
     session = contexts[Role.operator].session
-    note = session.get(InvestigationNote, approval["id"])
-    assert note.tenant_id == 1 and note.author == "1"
-    assert json.loads(note.text) == {
-        "type": "approval_request", "status": "pending", "action": "restart VM",
-        "reason": "restore service",
-    }
+    request = session.get(ApprovalRequest, approval["id"])
+    assert request.tenant_id == 1 and request.requester_user_id == 1
+    assert request.source == ApprovalSource.agent
+    assert request.change_preview["change"]["effect"] == "restart"
+    assert session.scalar(select(AutomationExecution)) is None
     assert session.get(Resource, 1).state == "running"
     assert session.scalar(select(ActivityEvent).where(ActivityEvent.id == 1)).operation == "stop"
 
@@ -130,7 +131,7 @@ def test_create_and_pending_approval(contexts):
 @pytest.mark.parametrize("role", [Role.operator, Role.admin])
 def test_writer_roles(contexts, role):
     result = execute(contexts, "request_action_approval", {
-        "incident_id": 1, "action": "review", "reason": "investigation",
+        "operation": "restart_vm", "target_resource_id": 1,
     }, role)
     assert result["status"] == "pending"
 
@@ -138,7 +139,7 @@ def test_writer_roles(contexts, role):
 @pytest.mark.parametrize("name,args", [
     ("create_incident", {}),
     ("propose_remediation", {"incident_id": 1}),
-    ("request_action_approval", {"incident_id": 1, "action": "restart", "reason": "test"}),
+    ("request_action_approval", {"operation": "restart_vm", "target_resource_id": 1}),
 ])
 def test_viewer_denied_writes(contexts, name, args):
     assert execute(contexts, name, args)["error"]["code"] == "forbidden"
@@ -151,7 +152,7 @@ def test_viewer_denied_writes(contexts, name, args):
     ("get_incident_history", {"resource_id": 2}, Role.viewer),
     ("generate_incident_report", {"incident_id": 2}, Role.viewer),
     ("propose_remediation", {"incident_id": 2}, Role.operator),
-    ("request_action_approval", {"incident_id": 2, "action": "x", "reason": "y"}, Role.operator),
+    ("request_action_approval", {"operation": "stop_vm", "target_resource_id": 2}, Role.operator),
     ("create_incident", {
         "severity": "high", "status": "open", "detected_at": WHEN.isoformat(),
         "summary": "test", "resource_ids": [2],
@@ -169,7 +170,7 @@ def test_foreign_data_hidden(contexts, name, args, role):
     ("query_cloud_metrics", {"start": "2026-01-02T00:00:00Z", "end": WHEN.isoformat()}),
     ("get_incident_history", {"start": "not a date"}),
     ("create_incident", {"resource_ids": [1]}),
-    ("request_action_approval", {"incident_id": 1, "action": " ", "reason": "x"}),
+    ("request_action_approval", {"operation": "invalid", "target_resource_id": 1}),
 ])
 def test_invalid_arguments(contexts, name, args):
     assert execute(contexts, name, args, Role.operator)["error"]["code"] == "invalid_arguments"

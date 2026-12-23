@@ -3,7 +3,7 @@
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import HTTPException
@@ -24,7 +24,8 @@ from app.api.schemas.telemetry import ActivityLogResponse, MetricResponse
 from app.auth.dependencies import Principal, require_role
 from app.cloud.adapters import ActivityLogFilters, MetricFilters
 from app.cloud.queries import query_activity_logs, query_metrics
-from app.persistence.models import InvestigationNote, Provider, Role
+from app.domain.approvals import ApprovalCreate, create_request
+from app.persistence.models import ApprovalSource, Provider, Role
 
 PositiveId = Annotated[StrictInt, Field(gt=0)]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
@@ -99,9 +100,8 @@ class IncidentId(Arguments):
     incident_id: PositiveId
 
 
-class ApprovalRequest(IncidentId):
-    action: Text
-    reason: Text
+class ApprovalRequest(ApprovalCreate, Arguments):
+    pass
 
 
 @dataclass(frozen=True)
@@ -213,20 +213,11 @@ def _remediation(context: ToolContext, args: IncidentId) -> dict:
 
 
 def _approval(context: ToolContext, args: ApprovalRequest) -> dict:
-    incidents.incident_or_404(context.session, context.principal, args.incident_id)
-    request = {
-        "type": "approval_request", "status": "pending", "action": args.action,
-        "reason": args.reason,
+    item = create_request(context.session, context.principal, args, ApprovalSource.agent)
+    return {
+        "id": item.id, "status": item.status.value, "operation": item.operation.value,
+        "target_resource_id": item.target_resource_id, "change_preview": item.change_preview,
     }
-    note = InvestigationNote(
-        tenant_id=context.tenant_id, incident_id=args.incident_id,
-        author=str(context.principal.user_id), timestamp=datetime.now(UTC),
-        text=json.dumps(request, sort_keys=True),
-    )
-    context.session.add(note)
-    context.session.commit()
-    context.session.refresh(note)
-    return {"id": note.id, "incident_id": args.incident_id, **request}
 
 
 TOOLS = {
