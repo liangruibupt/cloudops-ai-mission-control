@@ -152,7 +152,7 @@ def test_expiry_and_state_machine(api):
 
 
 def test_invalid_and_cross_tenant_targets(api):
-    client, headers, _ = api
+    client, headers, engine = api
     for payload in [
         {"operation": "stop_vm", "target_resource_id": 2},
         {"operation": "create_incident", "params": {
@@ -170,3 +170,19 @@ def test_invalid_and_cross_tenant_targets(api):
          "expires_at": "2020-01-01T00:00:00Z"},
     ]:
         assert client.post("/api/approvals", headers=headers(1), json=payload).status_code == 422
+    with Session(engine) as session:
+        session.get(Resource, 1).resource_type = "managed_disk"
+        session.commit()
+    response = client.post("/api/approvals", headers=headers(1),
+                           json={"operation": "stop_vm", "target_resource_id": 1})
+    assert response.status_code == 422
+
+
+def test_azure_stop_preview_uses_deallocated(api, monkeypatch):
+    client, headers, _ = api
+    monkeypatch.setattr("app.domain.approvals.get_settings",
+                        lambda: Settings(cloud_provider="azure"))
+    response = client.post("/api/approvals", headers=headers(1),
+                           json={"operation": "stop_vm", "target_resource_id": 1})
+    assert response.status_code == 201
+    assert response.json()["change_preview"]["change"]["after"] == "deallocated"

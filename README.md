@@ -156,3 +156,14 @@ recommendations; missing recommendations are reported rather than invented.
 The approval tool accepts a structured `operation`, `target_resource_id` where
 applicable, and operation-specific `params`. It creates a pending approval with
 a change preview; it does not execute the operation.
+
+The same input is accepted by `POST /api/approvals`; for example,
+`{"operation":"stop_vm","target_resource_id":1}` or
+`{"operation":"add_tag","target_resource_id":1,"params":{"key":"team","value":"ops"}}`.
+`create_incident` takes the incident creation fields in `params`, and
+`generate_report` takes `{"incident_id":1}`. Requests expire after 24 hours by
+default; `expires_at` can specify another future time. List or inspect requests
+at `GET /api/approvals` (optional `status` filter) and `GET /api/approvals/{id}`.
+An approval administrator other than the requester decides with a nonempty
+`comment` at `POST /api/approvals/{id}/approve` or `/reject`. Previews are
+snapshots; execution and rechecking changes before execution are not implemented.

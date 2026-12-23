@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.schemas.incidents import IncidentCreate
 from app.auth.dependencies import Principal, scoped_select
 from app.core.audit import record_audit
+from app.core.config import get_settings
 from app.persistence.models import (
     ApprovalOperation,
     ApprovalRequest,
@@ -17,6 +18,7 @@ from app.persistence.models import (
     ApprovalStatus,
     Incident,
     Investigation,
+    Provider,
     Resource,
 )
 
@@ -73,19 +75,29 @@ def build_preview(session: Session, principal: Principal, body: ApprovalCreate) 
         if body.target_resource_id is None:
             raise ValueError("A target resource is required")
         resource = _tenant_item(session, principal, Resource, body.target_resource_id)
-        target = {"id": resource.id, "type": resource.resource_type, "name": resource.tags.get("name")}
+        target = {
+            "id": resource.id, "type": resource.resource_type,
+            "provider": resource.provider.value, "name": resource.tags.get("name"),
+        }
         if operation == ApprovalOperation.add_tag:
             tag = TagParams.model_validate(body.params)
             before = dict(resource.tags)
             after = {**before, tag.key: tag.value}
             change = {"field": "tags", "before": before, "after": after}
         else:
+            if resource.resource_type not in {"vm", "ec2"}:
+                raise ValueError("VM operations require a virtual machine")
             if body.params:
                 raise ValueError("VM operations do not accept parameters")
+            stop_state = (
+                "deallocated"
+                if resource.provider == Provider.azure and get_settings().cloud_provider == "azure"
+                else "stopped"
+            )
             after = {
                 ApprovalOperation.start_vm: "running",
-                ApprovalOperation.stop_vm: "stopped",
-                ApprovalOperation.restart_vm: resource.state,
+                ApprovalOperation.stop_vm: stop_state,
+                ApprovalOperation.restart_vm: "running",
             }[operation]
             change = {"field": "power state", "before": resource.state, "after": after}
             if operation == ApprovalOperation.restart_vm:
