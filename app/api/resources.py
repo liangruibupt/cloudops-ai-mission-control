@@ -5,12 +5,18 @@ from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.schemas.resources import (
+    ResourceActivityResponse,
     ResourcePage,
     ResourceRelationshipResponse,
     ResourceResponse,
 )
 from app.auth.dependencies import Principal, get_principal, scoped_select
-from app.persistence.models import Provider, Resource, ResourceRelationship
+from app.persistence.models import (
+    ActivityEvent,
+    Provider,
+    Resource,
+    ResourceRelationship,
+)
 from app.persistence.session import get_session
 
 router = APIRouter(prefix="/api/v1/resources", tags=["resources"])
@@ -91,6 +97,24 @@ def get_resource(
     if resource is None:
         raise HTTPException(status_code=404, detail="Resource not found")
     return resource
+
+
+@router.get("/{resource_id}/activity", response_model=list[ResourceActivityResponse])
+def get_resource_activity(
+    resource_id: int,
+    principal: Annotated[Principal, Depends(get_principal)],
+    session: Annotated[Session, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[ActivityEvent]:
+    """Return recent activity, breaking timestamp ties by descending event ID."""
+    get_resource(resource_id, principal, session)
+    statement = (
+        scoped_select(ActivityEvent, principal)
+        .where(ActivityEvent.resource_id == resource_id)
+        .order_by(ActivityEvent.timestamp.desc(), ActivityEvent.id.desc())
+        .limit(limit)
+    )
+    return list(session.scalars(statement))
 
 
 @router.get("/{resource_id}/relationships", response_model=list[ResourceRelationshipResponse])
