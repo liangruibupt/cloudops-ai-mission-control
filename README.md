@@ -52,6 +52,24 @@ ruff check .
 python -m pytest -q
 ```
 
+## Authentication and governance
+
+Development tokens require `AUTH_MODE=dev`, `APP_ENV=development`, and a configured
+`DEV_AUTH_SECRET`. Development authentication is refused in production.
+For Entra authentication set `AUTH_MODE=entra`, `ENTRA_ISSUER`, `ENTRA_AUDIENCE`,
+`ENTRA_JWKS_URL`, and `ENTRA_TENANT_MAP` (a JSON object mapping Entra tenant IDs
+to distinct existing local tenant IDs). Configure the three app-role claim names with
+`ENTRA_READER_ROLE`, `ENTRA_CLOUD_ADMIN_ROLE`, and `ENTRA_APPROVAL_ADMIN_ROLE` if
+the default CloudOps app roles differ. Users are provisioned on first valid login;
+roles are refreshed on subsequent requests, and a user with no recognized role is
+disabled until a token with a recognized role is presented.
+
+Set `REDIS_URL` for the per-user, per-tenant limiter; it fails closed outside development
+when Redis is unavailable. `RATE_LIMIT` and `RATE_LIMIT_WINDOW` configure the limit
+and window in seconds. Administrators can query `/api/audit-logs` using `event_type`,
+`actor`, `start`, `end`, `page`, and `page_size` filters. Credentials must not be
+included in free-form input or log messages; redaction is defense in depth.
+
 The seed includes 90 days of simulated costs with spikes and idle compute metrics.
 `GET /api/v1/resources/{id}/relationships` returns tenant-scoped related resources
 as a list of `{relationship_type, resource}` objects; all authenticated roles can

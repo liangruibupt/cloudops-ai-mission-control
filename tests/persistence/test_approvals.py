@@ -243,6 +243,10 @@ def test_upgrade_downgrade_preserves_legacy_notes_and_guards_audit(tmp_path):
             connection.execute(text(sql))
     alembic("downgrade", "-1")
     with engine.connect() as connection:
+        assert "external_id" not in {col["name"] for col in inspect(connection).get_columns("users")}
+        assert "audit_log" in inspect(connection).get_table_names()
+    alembic("downgrade", "-1")
+    with engine.connect() as connection:
         assert "audit_log" not in inspect(connection).get_table_names()
         assert connection.execute(text("SELECT text FROM investigation_notes")).scalar_one() == (
             "legacy approval"

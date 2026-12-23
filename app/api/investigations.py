@@ -11,15 +11,20 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import case, update
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import Principal, get_principal, require_role, scoped_select
+from app.auth.dependencies import (
+    Principal,
+    get_principal,
+    require_permission,
+    scoped_select,
+)
 from app.core.config import Settings, get_settings
-from app.persistence.models import Incident, Investigation, InvestigationStep, Role
+from app.persistence.models import Incident, Investigation, InvestigationStep
 from app.persistence.session import get_session
 from app.workflows.investigations import run_investigation_task
 
 router = APIRouter(prefix="/api/investigations", tags=["investigations"])
 PrincipalDep = Annotated[Principal, Depends(get_principal)]
-OperatorDep = Annotated[Principal, Depends(require_role(Role.operator))]
+OperatorDep = Annotated[Principal, Depends(require_permission("investigation_start"))]
 SessionDep = Annotated[Session, Depends(get_session)]
 _event_bearer = HTTPBearer(auto_error=False)
 _terminal_statuses = {"completed", "failed", "cancelled", "timed_out", "interrupted"}
@@ -34,7 +39,7 @@ def event_principal(
 ) -> Principal:
     if credentials is None and token is not None and "authorization" not in request.headers:
         credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
-    return get_principal(credentials, session, settings)
+    return get_principal(credentials, session, settings, request)
 
 
 EventPrincipalDep = Annotated[Principal, Depends(event_principal)]

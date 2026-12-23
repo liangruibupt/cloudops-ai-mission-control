@@ -95,6 +95,7 @@ class User(Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     role: Mapped[Role] = mapped_column(enum_type(Role))
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    auth_disabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     tenant: Mapped["Tenant"] = relationship(back_populates="users")
 
