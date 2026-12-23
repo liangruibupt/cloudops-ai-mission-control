@@ -37,6 +37,11 @@ def list_resources(
     page: Annotated[int, Query(ge=1, le=2147483647)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> ResourcePage:
+    """Search IDs and tags case-insensitively; names come from the name tag.
+
+    All repeated tag filters must match. Sort by a listed resource field, prefixing
+    with "-" for descending order. Cloud accounts are identified by their local ID.
+    """
     descending = sort.startswith("-")
     sort_key = sort[1:] if descending else sort
     if sort_key not in SORT_FIELDS:

@@ -67,12 +67,15 @@ def test_list_search_and_filters(inventory):
         ({"q": "SYNTHETIC-AZURE-1-0"}, [resources[0]]),
         ({"q": "100%_ready"}, [resources[0]]),
         ({"q": "platform"}, resources[:2]),
+        ({"q": "42"}, [resources[41], resources[42], resources[92]]),
         ({"q": "1"}, [row for row in resources if "1" in str(row["id"]) or "1" in str(row["tags"])]),
         ({"cloud": "aws"}, [row for row in resources if row["provider"] == "aws"]),
         ({"type": "vm"}, [row for row in resources if row["resource_type"] == "vm"]),
         ({"region": "region-a"}, [row for row in resources if row["region"] == "region-a"]),
         ({"status": "deallocated"}, [resources[0]]),
         ([("tag", "team:platform"), ("tag", "synthetic:true")], resources[:2]),
+        ([("tag", "team:platform"), ("tag", "name:synthetic-azure-1-0")], resources[:1]),
+        ({"cloud": "aws", "type": "vm"}, []),
         ({"tag": "team:missing"}, []),
     ]
     for params, expected in cases:
