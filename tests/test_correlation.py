@@ -72,6 +72,36 @@ def test_resource_relationship_groups_events():
     assert groups[0].score_breakdown["resource_relationship"] > 0
 
 
+def test_pair_score_includes_operation_and_caller_signals():
+    events = [
+        event(
+            1,
+            resource_id=10,
+            caller="Operator",
+            operation="deallocate",
+            timestamp=START,
+        ),
+        event(
+            2,
+            resource_id=20,
+            caller="operator",
+            operation="DEALLOCATE",
+            timestamp=START + timedelta(minutes=2),
+        ),
+    ]
+
+    groups = correlate_events(events, [{"resource_id": 10, "related_resource_id": 20}])
+
+    assert groups_as_ids(groups) == [(1, 2)]
+    assert groups[0].score == 90
+    assert groups[0].score_breakdown == {
+        "resource_relationship": 40,
+        "time_proximity": 30,
+        "operation": 10,
+        "caller": 10,
+    }
+
+
 def test_unrelated_events_remain_separate():
     events = [
         event(1, resource_id=10, timestamp=START, caller="alpha", operation="read"),
