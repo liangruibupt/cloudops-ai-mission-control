@@ -1,0 +1,93 @@
+import argparse
+from datetime import datetime
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import delete, insert, select, text
+
+from app.persistence.base import Base
+from app.persistence.models import (
+    ActivityEvent,
+    CloudAccount,
+    Incident,
+    IncidentResource,
+    MetricSample,
+    Resource,
+    Tenant,
+    User,
+)
+from app.persistence.session import engine
+from app.simulation import generate
+
+MODELS = (
+    Tenant,
+    CloudAccount,
+    Resource,
+    ActivityEvent,
+    MetricSample,
+    Incident,
+    IncidentResource,
+)
+TIME_FIELDS = {"last_synced_at", "timestamp", "detected_at"}
+
+
+def seed_database(seed: int, reset: bool = False) -> None:
+    dataset = generate(seed)
+    command.upgrade(
+        Config(str(Path(__file__).resolve().parents[2] / "alembic.ini")), "head"
+    )
+    with engine.begin() as connection:
+        tables = [model.__table__ for model in (*MODELS, User)]
+        if reset:
+            for table in reversed(Base.metadata.sorted_tables):
+                connection.execute(delete(table))
+        elif any(
+            connection.execute(select(table).limit(1)).first() for table in tables
+        ):
+            raise ValueError(
+                "Database is not empty; use --reset to delete existing data."
+            )
+
+        for model in MODELS:
+            table = model.__table__
+            rows = [
+                {
+                    key: datetime.fromisoformat(value)
+                    if key in TIME_FIELDS and value
+                    else value
+                    for key, value in row.items()
+                }
+                for row in dataset[table.name]
+            ]
+            connection.execute(insert(table), rows)
+            if connection.dialect.name == "postgresql" and "id" in table.c:
+                connection.execute(
+                    text(
+                        "SELECT setval(pg_get_serial_sequence(:table_name, 'id'), "
+                        "(SELECT MAX(id) FROM " + table.name + "), true)"
+                    ),
+                    {"table_name": table.name},
+                )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate synthetic simulation data.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    seed_parser = commands.add_parser("seed", help="Seed an empty database.")
+    seed_parser.add_argument("--seed", type=int, required=True)
+    seed_parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Delete all existing application data first.",
+    )
+    args = parser.parse_args()
+    try:
+        seed_database(args.seed, args.reset)
+    except ValueError as exc:
+        parser.exit(1, f"{exc}\n")
+    print(f"Seeded synthetic data with seed {args.seed}.")
+
+
+if __name__ == "__main__":
+    main()
