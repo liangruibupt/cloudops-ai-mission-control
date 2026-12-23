@@ -91,9 +91,9 @@ npm run build
 The UI is at http://localhost:3000; the local API is at
 http://localhost:8000, with interactive documentation at
 http://localhost:8000/docs and schema at http://localhost:8000/openapi.json.
-The web development server can use `NEXT_PUBLIC_DEV_TOKEN`, but the API needs
-an appropriate same-origin proxy or CORS configuration for browser requests.
-No such proxy or CORS middleware is included.
+The web development server can use `NEXT_PUBLIC_DEV_TOKEN`. For browser
+requests, configure `CORS_ALLOWED_ORIGINS` as a JSON array of trusted origins
+in the API environment, or use a same-origin proxy.
 
 ### API demo walkthrough
 
