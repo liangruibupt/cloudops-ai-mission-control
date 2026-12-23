@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { InvestigateForm } from "@/components/investigate-form";
+import { InvestigationPanel } from "@/components/investigation-panel";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +48,7 @@ export function IncidentDetail({ id }: { id: string }) {
       {incident.isPending ? <p role="status">Loading incident...</p> : incident.isError ? (
         <div><ErrorMessage error={incident.error} /><Button variant="outline" onClick={() => incident.refetch()}>Retry</Button></div>
       ) : data && <>
+        <InvestigationPanel incidentId={Number(id)} />
         <Card>
           <h2 className="text-lg font-semibold">{data.summary}</h2>
           <p>Severity: {data.severity} · Status: {data.status} · <span>{data.synthetic ? "Synthetic" : "Real"}</span></p>

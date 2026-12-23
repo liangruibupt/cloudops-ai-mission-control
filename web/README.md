@@ -25,6 +25,15 @@ read-only access. On a resource page, investigation requires an existing
 incident ID and a time in UTC, then opens the incident workspace. The engine
 currently investigates Azure VMs.
 
+The shell's AI investigation panel can start and monitor AI investigations;
+the incident workspace also embeds the panel with the incident selected.
+Operators and admins can start or cancel investigations, while viewers have
+read-only access. Live steps and the notification center use the investigation
+SSE streams. Tool evidence, citations, provider identity, and uncertainty are
+shown from the API response. SSE uses the development token as a query
+parameter because browser EventSource cannot set an authorization header; do
+not use production credentials as `NEXT_PUBLIC_DEV_TOKEN`.
+
 The `/cost` dashboard uses the `/api/v1/cost` endpoints to show the current
 month's overview and breakdowns, a 30-day spending trend, 90-day anomalies,
 idle resources, and read-only recommendations. Amounts remain separated by
