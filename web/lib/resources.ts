@@ -1,6 +1,6 @@
 export type Resource = {
-  id: string;
-  name: string;
+  id: string | number;
+  name: string | null;
   cloud: string;
   type: string;
   region: string;
