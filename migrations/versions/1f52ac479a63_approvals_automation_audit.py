@@ -14,6 +14,8 @@ depends_on = None
 
 
 def upgrade():
+    for table in ("users", "resources", "investigations", "investigation_notes"):
+        op.create_index(f"ux_{table}_tenant_id_id", table, ["tenant_id", "id"], unique=True)
     op.create_table(
         "approval_requests",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -49,8 +51,23 @@ def upgrade():
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.UniqueConstraint("tenant_id", "idempotency_key"),
+        sa.ForeignKeyConstraint(["tenant_id", "requester_user_id"], ["users.tenant_id", "users.id"]),
+        sa.ForeignKeyConstraint(["tenant_id", "decided_by_user_id"], ["users.tenant_id", "users.id"]),
+        sa.ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"], ["investigations.tenant_id", "investigations.id"]
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id", "investigation_note_id"],
+            ["investigation_notes.tenant_id", "investigation_notes.id"],
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id", "target_resource_id"], ["resources.tenant_id", "resources.id"]
+        ),
     )
     op.create_index("ix_approval_requests_tenant_id", "approval_requests", ["tenant_id"])
+    op.create_index(
+        "ux_approval_requests_tenant_id_id", "approval_requests", ["tenant_id", "id"], unique=True
+    )
     op.create_table(
         "automation_executions",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -66,6 +83,10 @@ def upgrade():
         sa.Column("compensation_result", sa.JSON()),
         sa.Column("idempotency_key", sa.String(255), nullable=False),
         sa.UniqueConstraint("tenant_id", "approval_request_id", "idempotency_key"),
+        sa.ForeignKeyConstraint(
+            ["tenant_id", "approval_request_id"],
+            ["approval_requests.tenant_id", "approval_requests.id"],
+        ),
     )
     op.create_index("ix_automation_executions_tenant_id", "automation_executions", ["tenant_id"])
     op.create_table(
@@ -81,6 +102,7 @@ def upgrade():
         sa.Column("details", sa.JSON(), nullable=False),
         sa.Column("ip", sa.String(45)),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.ForeignKeyConstraint(["tenant_id", "actor_user_id"], ["users.tenant_id", "users.id"]),
     )
     op.create_index("ix_audit_log_tenant_id", "audit_log", ["tenant_id"])
     dialect = op.get_bind().dialect.name
@@ -107,3 +129,5 @@ def downgrade():
         op.execute("DROP FUNCTION audit_log_append_only()")
     op.drop_table("automation_executions")
     op.drop_table("approval_requests")
+    for table in ("users", "resources", "investigations", "investigation_notes"):
+        op.drop_index(f"ux_{table}_tenant_id_id", table_name=table)

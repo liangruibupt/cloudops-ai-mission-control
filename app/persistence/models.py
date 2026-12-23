@@ -11,6 +11,8 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     Numeric,
     String,
     UniqueConstraint,
@@ -312,7 +314,22 @@ class InvestigationStep(Base):
 
 class ApprovalRequest(Base):
     __tablename__ = "approval_requests"
-    __table_args__ = (UniqueConstraint("tenant_id", "idempotency_key"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "idempotency_key"),
+        ForeignKeyConstraint(["tenant_id", "requester_user_id"], ["users.tenant_id", "users.id"]),
+        ForeignKeyConstraint(["tenant_id", "decided_by_user_id"], ["users.tenant_id", "users.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"], ["investigations.tenant_id", "investigations.id"]
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_note_id"],
+            ["investigation_notes.tenant_id", "investigation_notes.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "target_resource_id"], ["resources.tenant_id", "resources.id"]
+        ),
+        Index("ux_approval_requests_tenant_id_id", "tenant_id", "id", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
@@ -340,7 +357,13 @@ class ApprovalRequest(Base):
 
 class AutomationExecution(Base):
     __tablename__ = "automation_executions"
-    __table_args__ = (UniqueConstraint("tenant_id", "approval_request_id", "idempotency_key"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "approval_request_id", "idempotency_key"),
+        ForeignKeyConstraint(
+            ["tenant_id", "approval_request_id"],
+            ["approval_requests.tenant_id", "approval_requests.id"],
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
@@ -358,6 +381,9 @@ class AutomationExecution(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_log"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "actor_user_id"], ["users.tenant_id", "users.id"]),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
@@ -370,6 +396,10 @@ class AuditLog(Base):
     details: Mapped[dict] = mapped_column(JSON, default=dict)
     ip: Mapped[str | None] = mapped_column(String(45))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+for model in (User, Resource, Investigation, InvestigationNote):
+    Index(f"ux_{model.__tablename__}_tenant_id_id", model.tenant_id, model.id, unique=True)
 
 
 for operation in ("UPDATE", "DELETE"):

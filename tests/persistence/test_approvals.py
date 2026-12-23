@@ -134,6 +134,61 @@ def test_approval_enums_are_enforced_by_database(engine, column, value):
         ), values)
 
 
+@pytest.mark.parametrize("reference", [
+    "requester_user_id", "decided_by_user_id", "investigation_id",
+    "investigation_note_id", "target_resource_id", "execution", "audit",
+])
+def test_related_records_must_belong_to_same_tenant(engine, reference):
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO tenants (id, name) VALUES (1, 'one'), (2, 'two')"))
+        connection.execute(text(
+            "INSERT INTO users (id, tenant_id, role) VALUES (1, 1, 'admin'), (2, 2, 'admin')"
+        ))
+        connection.execute(text(
+            "INSERT INTO cloud_accounts (id, tenant_id, provider) VALUES (2, 2, 'azure')"
+        ))
+        connection.execute(text(
+            "INSERT INTO resources (id, tenant_id, cloud_account_id, provider, resource_type, "
+            "region, state, tags) VALUES (2, 2, 2, 'azure', 'vm', 'region', 'running', '{}')"
+        ))
+        connection.execute(text(
+            "INSERT INTO incidents (id, tenant_id, severity, status, detected_at, summary) "
+            "VALUES (2, 2, 'low', 'open', '2025-01-01', 'test')"
+        ))
+        connection.execute(text(
+            "INSERT INTO investigation_notes (id, tenant_id, incident_id, author, timestamp, text) "
+            "VALUES (2, 2, 2, '2', '2025-01-01', 'test')"
+        ))
+        connection.execute(text(
+            "INSERT INTO investigations (id, tenant_id, created_by, question, status, progress, "
+            "provider, cancel_requested) VALUES (2, 2, 2, 'test', 'queued', 0, 'test', 0)"
+        ))
+        connection.execute(text(
+            "INSERT INTO approval_requests (id, tenant_id, requester_user_id, source, operation, "
+            "params, change_preview, status, expires_at, idempotency_key) "
+            "VALUES (2, 2, 2, 'user', 'start_vm', '{}', '{}', 'pending', '2025-01-01', 'other')"
+        ))
+
+    with pytest.raises(IntegrityError, match="FOREIGN KEY"), engine.begin() as connection:
+        if reference == "execution":
+            connection.execute(AutomationExecution.__table__.insert().values(
+                tenant_id=1, approval_request_id=2, attempt=1, status="running",
+                started_at=datetime.now(UTC), idempotency_key="test",
+            ))
+        elif reference == "audit":
+            connection.execute(AuditLog.__table__.insert().values(
+                tenant_id=1, actor_user_id=2, event_type="test", action="start",
+                resource_type="vm", resource_id="1", outcome="ok", details={},
+            ))
+        else:
+            values = {
+                "tenant_id": 1, "requester_user_id": 1, "source": "user",
+                "operation": "start_vm", "params": {}, "change_preview": {}, "status": "pending",
+                "expires_at": datetime.now(UTC), "idempotency_key": "test", reference: 2,
+            }
+            connection.execute(ApprovalRequest.__table__.insert().values(**values))
+
+
 @pytest.mark.parametrize("statement", [
     "UPDATE audit_log SET outcome = 'changed' WHERE id = 1",
     "DELETE FROM audit_log WHERE id = 1",
