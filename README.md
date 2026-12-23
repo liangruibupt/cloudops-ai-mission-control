@@ -1,6 +1,16 @@
 # CloudOps AI Mission Control
 
-## Local startup
+## Documentation
+
+[Architecture](docs/architecture.md) · [ERD](docs/erd.md) ·
+[API reference](docs/api.md) · [ADRs](docs/adr/0001-modular-monolith.md) ·
+[Incident API](docs/incidents-api.md) · [Investigation engine](docs/investigation-engine.md) ·
+[Event correlation](docs/event-correlation.md) · [Failure recovery](docs/failure-recovery.md) ·
+[Dashboard](docs/dashboard.md) · [Cost intelligence](docs/cost-intelligence.md) ·
+[Automation](docs/automation.md) · [Cloud identities](docs/cloud-identities.md) ·
+[Development authentication](docs/auth-dev.md)
+
+## Compose startup
 
 Prerequisites: Docker Engine and Docker Compose. No cloud credentials are needed.
 
@@ -19,6 +29,13 @@ does not update an existing volume.
 The API migrates the database and seeds it only when it is empty, so restarting
 preserves existing data.
 
+The seed creates no users. The supplied Compose API has no `DEV_AUTH_SECRET`,
+and its production web build does not send development tokens, so protected
+features are not usable out of the box. In addition, the worker defaults to a
+separate SQLite database rather than the API's PostgreSQL database. The API
+does not provide browser CORS handling for the separate web origin. See
+[architecture](docs/architecture.md) and the API-only local demo below.
+
 `NEXT_PUBLIC_API_BASE_URL` is embedded in the web build; rebuild the web image
 after changing it. The web app's optional `NEXT_PUBLIC_DEV_TOKEN` is sent only in Next.js
 development mode, not by this Compose production build; never use a real secret
@@ -27,7 +44,7 @@ in a `NEXT_PUBLIC_` variable.
 To stop the services, run `docker compose down`. To reset all database data,
 including users, run `docker compose down -v`, then start again as above.
 
-## Python development
+## Local development
 
 Requires Python 3.12 or newer.
 
@@ -51,6 +68,105 @@ ruff check .
 # Test
 python -m pytest -q
 ```
+
+The default database is `sqlite:///./cloudops.db`. The seed command requires an
+empty database unless `--if-empty` or `--reset` is supplied.
+
+In another terminal, with Node.js 24:
+
+```bash
+cd web
+npm ci
+npm run dev
+# Separate verification commands:
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+The UI is at http://localhost:3000; the local API is at
+http://localhost:8000, with interactive documentation at
+http://localhost:8000/docs and schema at http://localhost:8000/openapi.json.
+The web development server can use `NEXT_PUBLIC_DEV_TOKEN`, but the API needs
+an appropriate same-origin proxy or CORS configuration for browser requests.
+No such proxy or CORS middleware is included.
+
+### API demo walkthrough
+
+After installing, migrating and seeding an **empty local SQLite database** as
+above, use the same shell for these development-only commands. They create an
+operator in synthetic tenant 1 and mint a one-hour token; do not use or publish
+this token outside local development.
+
+```bash
+export APP_ENV=development AUTH_MODE=dev
+export DEV_AUTH_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export NEXT_PUBLIC_DEV_TOKEN="$(python - <<'PY'
+from app.auth.dev import mint_dev_token
+from app.persistence.models import Role, User
+from app.persistence.session import SessionLocal
+
+with SessionLocal() as session:
+    user = User(tenant_id=1, role=Role.operator)
+    session.add(user)
+    session.commit()
+    print(mint_dev_token(user.id))
+PY
+)"
+uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+API_PID=$!
+python - <<'PY'
+import os
+import time
+import httpx
+
+for attempt in range(30):
+    try:
+        httpx.get("http://127.0.0.1:8000/health").raise_for_status()
+        break
+    except httpx.HTTPError:
+        if attempt == 29:
+            raise
+        time.sleep(1)
+headers = {"Authorization": "Bearer " + os.environ["NEXT_PUBLIC_DEV_TOKEN"]}
+for path in ("/api/v1/me", "/api/v1/resources", "/api/v1/incidents", "/api/v1/cost/overview"):
+    response = httpx.get("http://127.0.0.1:8000" + path, headers=headers)
+    response.raise_for_status()
+    print(path, response.json())
+PY
+kill "$API_PID"
+unset NEXT_PUBLIC_DEV_TOKEN DEV_AUTH_SECRET
+```
+
+Explore incident details and the synchronous investigation in the
+[API reference](docs/api.md). Queued investigations and approved automation
+also require a running Redis and a worker sharing the API's `DATABASE_URL` and
+provider settings. With `DATABASE_URL` and `REDIS_URL` set identically in the
+API and worker environments, start these in separate terminals:
+
+```bash
+celery -A app.workflows.celery_app:celery_app worker --loglevel=info
+celery -A app.workflows.celery_app:celery_app beat --loglevel=info
+```
+
+Beat enables periodic recovery; see [failure recovery](docs/failure-recovery.md).
+Real-cloud and real-AI calls are not part of this synthetic demo.
+
+### Verification status
+
+For this documentation update, `pip install -e ".[dev]"`, `ruff check .`,
+`python -m pytest -q`, and all five web install/lint/typecheck/test/build
+commands above were run. Migration and seed were run with `DATABASE_URL`
+pointing to a temporary SQLite database; the API walkthrough was exercised
+against that database on a different local port. The Next development server
+was started on a different port. Compose was built and started using an isolated
+project name and environment-supplied local password; health and web URLs
+returned 200 and the isolated stack and volume were removed. The literal
+`cp .env.example .env`, interactive edit, default-project `docker compose down`,
+and destructive `--reset` commands were not run. Authenticated browser,
+queued-worker, Celery beat, external provider and Entra flows were not verified
+end to end; the standalone worker and beat commands above were not run.
 
 ## Authentication and governance
 
@@ -138,10 +254,10 @@ metrics accept `metric_name`. Responses contain `items`, `total`, `page`, and
 tenant-scoped functions in `app.cloud.queries` expose the same queries to services.
 
 `app.ai.get_ai_provider(settings)` defaults to the deterministic mock. Set
-`AI_PROVIDER` to `anthropic` or `foundry` to select a configuration-only stub.
-Anthropic requires `ANTHROPIC_API_KEY`; Foundry requires `FOUNDRY_ENDPOINT`,
-`FOUNDRY_API_KEY`, and `FOUNDRY_DEPLOYMENT`. Configured stubs do not make network
-calls and raise `NotImplementedError` until a real integration is added.
+`AI_PROVIDER` to `anthropic` or `foundry` to make real provider calls.
+Anthropic requires `ANTHROPIC_API_KEY`; Foundry requires `FOUNDRY_ENDPOINT`
+and `FOUNDRY_DEPLOYMENT`, using `DefaultAzureCredential` with optional
+`FOUNDRY_API_KEY` fallback. See [AI providers](docs/adr/0002-ai-providers.md).
 
 ## Agent tools
 
@@ -166,4 +282,5 @@ default; `expires_at` can specify another future time. List or inspect requests
 at `GET /api/approvals` (optional `status` filter) and `GET /api/approvals/{id}`.
 An approval administrator other than the requester decides with a nonempty
 `comment` at `POST /api/approvals/{id}/approve` or `/reject`. Previews are
-snapshots; execution and rechecking changes before execution are not implemented.
+snapshots; approval queues execution. See [automation](docs/automation.md) for
+execution, idempotency, recovery and provider limitations.
