@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -174,3 +175,31 @@ def test_incident_is_tenant_scoped_and_enqueue_failure(setup, monkeypatch):
     with factory() as session:
         run = session.scalar(select(Investigation))
         assert run.status == "failed" and run.finished_at is not None
+
+
+def test_eager_execution_and_worker_errors(setup, monkeypatch):
+    client, settings, _, _ = setup
+    task = worker.run_investigation_task
+    monkeypatch.setattr(task, "delay", lambda *args: task.apply(args=args, throw=True))
+    monkeypatch.setattr(worker, "get_ai_provider", lambda settings: MockAIProvider([
+        AIResponse(text='{"missing_evidence": ["No evidence"]}'),
+    ]))
+    item = create(client, settings).json()
+    assert item["status"] == "completed" and item["is_mock"] is True
+    assert "No evidence" in item["result"]["missing_evidence"]
+
+    def timeout(settings):
+        raise SoftTimeLimitExceeded()
+
+    monkeypatch.setattr(worker, "get_ai_provider", timeout)
+    item = create(client, settings).json()
+    assert item["status"] == "timed_out"
+    assert item["finished_at"] and item["error"]
+
+    def fail(settings):
+        raise RuntimeError("sensitive provider details")
+
+    monkeypatch.setattr(worker, "get_ai_provider", fail)
+    item = create(client, settings).json()
+    assert item["status"] == "failed"
+    assert item["error"] == "Investigation failed."
