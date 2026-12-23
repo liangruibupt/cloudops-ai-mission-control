@@ -3,9 +3,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.api.cost import router as cost_router
 from app.auth.dependencies import Principal, get_principal
 
 router = APIRouter()
+router.include_router(cost_router)
 
 
 @router.get("/api/v1/me")
