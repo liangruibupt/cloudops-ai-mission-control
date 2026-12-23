@@ -129,7 +129,7 @@ def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
             check=False,
         )
 
-    result = run()
+    result = run("--if-empty")
     assert result.returncode == 0, result.stderr
     migration = subprocess.run(
         [
@@ -164,6 +164,10 @@ def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
     result = run()
     assert result.returncode != 0
     assert "--reset" in result.stderr
+    result = run("--if-empty")
+    assert result.returncode == 0, result.stderr
+    result = run("--if-empty", "--reset")
+    assert result.returncode != 0
     with engine.connect() as connection:
         assert connection.scalar(select(func.count()).select_from(User)) == 1
         assert connection.scalar(select(func.count()).select_from(Resource)) == 200
