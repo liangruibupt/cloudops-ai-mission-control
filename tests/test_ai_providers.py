@@ -1,4 +1,6 @@
 import json
+from datetime import UTC, datetime
+from email.utils import format_datetime
 
 import httpx
 import pytest
@@ -205,6 +207,66 @@ def test_anthropic_retries_server_errors():
     assert attempts == 2
 
 
+def test_anthropic_retries_transient_network_errors():
+    attempts = 0
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx.ConnectError("temporary network error", request=request)
+        return _anthropic_response([{"type": "text", "text": "recovered"}])
+
+    provider = AnthropicProvider(
+        Settings(anthropic_api_key="key"),
+        client=_client(handler),
+        sleep=lambda delay: None,
+        jitter=lambda: 0,
+    )
+
+    assert provider.complete([{"role": "user", "content": "hi"}]).text == "recovered"
+    assert attempts == 2
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "expected_delay", "clock"),
+    [
+        ("7", 7.0, None),
+        (
+            format_datetime(
+                datetime(2030, 1, 1, 0, 0, 10, tzinfo=UTC), usegmt=True
+            ),
+            10.0,
+            1_893_456_000,
+        ),
+    ],
+)
+def test_anthropic_honors_retry_after_header(
+    retry_after, expected_delay, clock, monkeypatch
+):
+    if clock is not None:
+        monkeypatch.setattr("app.ai.providers.time.time", lambda: clock)
+    attempts = 0
+    delays = []
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(429, headers={"Retry-After": retry_after})
+        return _anthropic_response([{"type": "text", "text": "done"}])
+
+    provider = AnthropicProvider(
+        Settings(anthropic_api_key="key"),
+        client=_client(handler),
+        sleep=delays.append,
+        jitter=lambda: 0,
+    )
+
+    assert provider.complete([{"role": "user", "content": "hi"}]).text == "done"
+    assert delays == [expected_delay]
+
+
 def test_retry_exhaustion_is_sanitized():
     delays = []
     provider = AnthropicProvider(
@@ -323,6 +385,83 @@ def test_foundry_refreshes_an_expiring_entra_token(monkeypatch):
     provider.complete([{"role": "user", "content": "second"}])
 
     assert credential.calls == 2
+
+
+def test_foundry_refreshes_a_rejected_entra_token():
+    class Credential:
+        calls = 0
+
+        def get_token(self, scope):
+            self.calls += 1
+            return type(
+                "Token",
+                (),
+                {"token": f"token-{self.calls}", "expires_on": 4_102_444_800},
+            )()
+
+    credential = Credential()
+    authorization_values = []
+
+    def handler(request):
+        authorization_values.append(request.headers["authorization"])
+        if len(authorization_values) == 1:
+            return httpx.Response(401, text="expired token")
+        return _anthropic_response([{"type": "text", "text": "ok"}])
+
+    provider = FoundryClaudeProvider(
+        Settings(
+            foundry_endpoint="https://foundry.example",
+            foundry_deployment="deployment",
+        ),
+        client=_client(handler),
+        credential=credential,
+        sleep=lambda delay: None,
+    )
+
+    assert provider.complete([{"role": "user", "content": "hi"}]).text == "ok"
+    assert credential.calls == 2
+    assert authorization_values[0].startswith("Bearer ")
+    assert authorization_values[1].startswith("Bearer ")
+    assert authorization_values[0] != authorization_values[1]
+
+
+def test_foundry_falls_back_to_api_key_after_entra_401():
+    class Credential:
+        calls = 0
+
+        def get_token(self, scope):
+            self.calls += 1
+            return type(
+                "Token",
+                (),
+                {"token": f"token-{self.calls}", "expires_on": 4_102_444_800},
+            )()
+
+    credential = Credential()
+    attempts = 0
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        if "authorization" in request.headers:
+            return httpx.Response(401, text="rejected token")
+        assert request.headers["api-key"] == "foundry-secret"
+        return _anthropic_response([{"type": "text", "text": "ok"}])
+
+    provider = FoundryClaudeProvider(
+        Settings(
+            foundry_endpoint="https://foundry.example",
+            foundry_deployment="deployment",
+            foundry_api_key="foundry-secret",
+        ),
+        client=_client(handler),
+        credential=credential,
+        sleep=lambda delay: None,
+    )
+
+    assert provider.complete([{"role": "user", "content": "hi"}]).text == "ok"
+    assert credential.calls == 2
+    assert attempts == 3
 
 
 def test_foundry_falls_back_to_api_key_when_entra_fails():

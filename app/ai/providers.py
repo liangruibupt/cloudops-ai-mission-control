@@ -1,4 +1,5 @@
 import json
+import math
 import random
 import threading
 import time
@@ -6,6 +7,8 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -96,20 +99,40 @@ class _AnthropicMessagesProvider(AIProvider):
         self._sleep = sleep
         self._jitter = jitter or (lambda: random.random() * 0.25)
 
-    def _post(self, url: str, headers: dict[str, str], payload: dict[str, Any]) -> AIResponse:
+    def _post(
+        self,
+        url: str,
+        headers: dict[str, str],
+        payload: dict[str, Any],
+        unauthorized_retry: Callable[[dict[str, str]], dict[str, str] | None] | None = None,
+    ) -> AIResponse:
+        attempt = 0
+        auth_retries = 0
         last_timeout = False
         last_status = None
-        for attempt in range(self._max_attempts):
+        while attempt < self._max_attempts:
+            response = None
             last_timeout = False
             last_status = None
-            try:
-                response = self._client.post(url, headers=headers, json=payload)
-            except httpx.TimeoutException:
-                last_timeout = True
-            except httpx.RequestError:
-                raise ProviderError("Provider request failed") from None
-            else:
+            while True:
+                try:
+                    response = self._client.post(url, headers=headers, json=payload)
+                except httpx.TimeoutException:
+                    last_timeout = True
+                    break
+                except httpx.RequestError:
+                    break
+
                 last_status = response.status_code
+                if last_status == 401 and unauthorized_retry and auth_retries < 2:
+                    updated_headers = unauthorized_retry(headers)
+                    if updated_headers is not None:
+                        headers = updated_headers
+                        auth_retries += 1
+                        continue
+                break
+
+            if response is not None:
                 if last_status < 400:
                     return self._normalize_response(response)
                 if last_status != 429 and not 500 <= last_status < 600:
@@ -118,14 +141,41 @@ class _AnthropicMessagesProvider(AIProvider):
                     )
 
             if attempt + 1 < self._max_attempts:
-                delay = min(2 ** attempt + max(0.0, self._jitter()), 30.0)
+                retry_after = (
+                    self._retry_after_seconds(response)
+                    if response is not None and last_status == 429
+                    else None
+                )
+                delay = (
+                    retry_after
+                    if retry_after is not None
+                    else min(2**attempt + max(0.0, self._jitter()), 30.0)
+                )
                 self._sleep(delay)
+            attempt += 1
 
         if last_timeout:
             raise ProviderTimeout("Provider request timed out") from None
         if last_status == 429:
             raise ProviderThrottled("Provider rate limit exceeded") from None
         raise ProviderError("Provider request failed") from None
+
+    @staticmethod
+    def _retry_after_seconds(response: httpx.Response) -> float | None:
+        value = response.headers.get("Retry-After")
+        if value is None:
+            return None
+        try:
+            return max(0.0, float(int(value)))
+        except (OverflowError, ValueError):
+            try:
+                retry_at = parsedate_to_datetime(value)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=UTC)
+                delay = retry_at.timestamp() - time.time()
+                return max(0.0, delay) if math.isfinite(delay) else None
+            except (OverflowError, TypeError, ValueError):
+                return None
 
     @staticmethod
     def _normalize_response(response: httpx.Response) -> AIResponse:
@@ -269,7 +319,42 @@ class FoundryClaudeProvider(_AnthropicMessagesProvider):
         }
         if tools:
             payload["tools"] = tools
-        return self._post(url, headers, payload)
+
+        token_refresh_attempted = False
+        api_key_attempted = "api-key" in headers
+
+        def retry_unauthorized(current_headers: dict[str, str]) -> dict[str, str] | None:
+            nonlocal token_refresh_attempted, api_key_attempted
+            if "Authorization" not in current_headers:
+                return None
+            if not token_refresh_attempted:
+                token_refresh_attempted = True
+                with self._token_lock:
+                    self._token = None
+                    self._token_expires_on = 0
+                try:
+                    refreshed_headers = self._auth_headers()
+                except ProviderError:
+                    refreshed_headers = {}
+                if refreshed_headers:
+                    api_key_attempted = "api-key" in refreshed_headers
+                    return {
+                        **refreshed_headers,
+                        "anthropic-version": "2023-06-01",
+                    }
+            if (
+                not api_key_attempted
+                and self._api_key
+                and self._api_key.strip()
+            ):
+                api_key_attempted = True
+                return {
+                    "api-key": self._api_key,
+                    "anthropic-version": "2023-06-01",
+                }
+            return None
+
+        return self._post(url, headers, payload, unauthorized_retry=retry_unauthorized)
 
 
 def get_ai_provider(settings: Settings) -> AIProvider:
