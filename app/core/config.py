@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     foundry_endpoint: str | None = None
     foundry_api_key: str | None = None
     foundry_deployment: str | None = None
+    agent_max_seconds: float = 60.0
+    agent_max_tool_calls: int = 12
+    agent_max_tokens: int = 20000
 
 
 @lru_cache
