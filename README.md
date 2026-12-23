@@ -61,8 +61,17 @@ read it.
 
 `app.cloud.get_cloud_adapter(provider, session, tenant_id)` returns a database-backed
 simulation scoped to the tenant and the `azure` or `aws` provider. Activity and
-metric queries accept optional resource and inclusive time filters. The Azure and
-AWS interfaces are reserved for future integrations.
+metric queries accept optional resource and inclusive time filters; activity also
+supports correlation ID, caller and operation, and metrics support metric name.
+Use `None` for the provider to query both simulated clouds. The Azure and AWS
+interfaces are reserved for future integrations.
+
+Authenticated users can query `GET /api/v1/activity-logs` and `GET /api/v1/metrics`.
+Both accept `resource_id`, `start`, `end`, `cloud`, `page`, and `page_size`.
+Activity logs additionally accept `correlation_id`, `caller`, and `operation`;
+metrics accept `metric_name`. Responses contain `items`, `total`, `page`, and
+`page_size`, ordered by timestamp and ID. Time bounds are inclusive. The
+tenant-scoped functions in `app.cloud.queries` expose the same queries to services.
 
 `app.ai.get_ai_provider(settings)` defaults to the deterministic mock. Set
 `AI_PROVIDER` to `anthropic` or `foundry` to select a configuration-only stub.
