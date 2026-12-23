@@ -2,7 +2,7 @@ import json
 import os
 import subprocess
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -141,9 +141,14 @@ def test_generated_relationships_costs_and_idle_resources():
 
     costs = data["cost_records"]
     assert len(costs) == 90 * len(resources)
+    costs_by_resource = defaultdict(list)
+    for row in costs:
+        costs_by_resource[row["resource_id"]].append(row)
     for resource in resources.values():
-        rows = [row for row in costs if row["resource_id"] == resource["id"]]
-        assert len({row["date"] for row in rows}) == 90
+        rows = costs_by_resource[resource["id"]]
+        dates = {datetime.fromisoformat(row["date"]) for row in rows}
+        assert len(dates) == 90
+        assert max(dates) - min(dates) == timedelta(days=89)
         assert all(
             (row["tenant_id"], row["cloud_account_id"], row["provider"])
             == (resource["tenant_id"], resource["cloud_account_id"], resource["provider"])
@@ -152,9 +157,7 @@ def test_generated_relationships_costs_and_idle_resources():
         )
     assert {
         row["tenant_id"] for row in costs
-        if float(row["amount"]) > 7 * float(next(
-            item["amount"] for item in costs if item["resource_id"] == row["resource_id"]
-        ))
+        if float(row["amount"]) > 7 * float(costs_by_resource[row["resource_id"]][0]["amount"])
     } == {1, 2}
     idle_ids = {
         resource_id for resource_id in resources
@@ -205,6 +208,14 @@ def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
         assert connection.scalar(select(func.count()).select_from(Resource)) == 200
         assert connection.scalar(select(func.count()).select_from(CostRecord)) == 18000
         assert connection.scalar(select(func.count()).select_from(ResourceRelationship)) > 0
+        saved_costs = connection.execute(
+            select(CostRecord.__table__).order_by(CostRecord.id)
+        ).all()
+        saved_links = connection.execute(
+            select(ResourceRelationship.__table__).order_by(
+                ResourceRelationship.resource_id, ResourceRelationship.related_resource_id
+            )
+        ).all()
         assert connection.scalar(select(func.count()).select_from(Incident)) == 30
         assert (
             connection.scalar(select(func.count()).select_from(ActivityEvent)) == 1000
@@ -230,5 +241,13 @@ def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
     with engine.connect() as connection:
         assert connection.scalar(select(func.count()).select_from(User)) == 0
         assert connection.scalar(select(func.count()).select_from(Resource)) == 200
+        assert connection.execute(
+            select(CostRecord.__table__).order_by(CostRecord.id)
+        ).all() == saved_costs
+        assert connection.execute(
+            select(ResourceRelationship.__table__).order_by(
+                ResourceRelationship.resource_id, ResourceRelationship.related_resource_id
+            )
+        ).all() == saved_links
         assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
     engine.dispose()

@@ -20,8 +20,7 @@ The API migrates the database and seeds it only when it is empty, so restarting
 preserves existing data.
 
 `NEXT_PUBLIC_API_BASE_URL` is embedded in the web build; rebuild the web image
-after changing it. The API does not yet implement authentication or the resources
-endpoint. The web app's optional `NEXT_PUBLIC_DEV_TOKEN` is sent only in Next.js
+after changing it. The web app's optional `NEXT_PUBLIC_DEV_TOKEN` is sent only in Next.js
 development mode, not by this Compose production build; never use a real secret
 in a `NEXT_PUBLIC_` variable.
 
@@ -52,6 +51,11 @@ ruff check .
 # Test
 python -m pytest -q
 ```
+
+The seed includes 90 days of simulated costs with spikes and idle compute metrics.
+`GET /api/v1/resources/{id}/relationships` returns tenant-scoped related resources
+as a list of `{relationship_type, resource}` objects; all authenticated roles can
+read it.
 
 ## Provider interfaces
 

@@ -54,6 +54,11 @@ def inventory():
                 tenant_id=1, resource_id=1, related_resource_id=101, relationship_type="member"
             )
         )
+        session.add(
+            ResourceRelationship(
+                tenant_id=2, resource_id=1, related_resource_id=3, relationship_type="member"
+            )
+        )
         session.commit()
 
     settings = Settings(app_env="dev", dev_auth_secret="test-only-secret")
@@ -175,9 +180,10 @@ def test_relationships_are_scoped_and_available_to_all_roles(inventory, user_id,
         if row["resource_id"] == resource_id
     }
     assert {item["relationship_type"] for item in relationships} == {"attached", "member"}
-    assert client.get("/api/v1/resources/101/relationships", headers=headers(settings, user_id)).status_code == 404
-    assert client.get("/api/v1/resources/9999/relationships", headers=headers(settings, user_id)).status_code == 404
-    assert client.get("/api/v1/resources/2/relationships", headers=headers(settings, user_id)).json() == []
+    auth = headers(settings, user_id)
+    assert client.get("/api/v1/resources/101/relationships", headers=auth).status_code == 404
+    assert client.get("/api/v1/resources/9999/relationships", headers=auth).status_code == 404
+    assert client.get("/api/v1/resources/2/relationships", headers=auth).json() == []
     assert client.get(f"/api/v1/resources/{resource_id}/relationships").status_code == 401
 
 
