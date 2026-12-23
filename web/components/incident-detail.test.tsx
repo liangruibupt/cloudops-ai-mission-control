@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { IncidentDetail } from "./incident-detail";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("./investigation-panel", () => ({ InvestigationPanel: ({ incidentId }: { incidentId: number }) => <div>AI panel for incident {incidentId}</div> }));
 
 const detail = {
   id: 1, severity: "high", status: "open", detected_at: "2026-01-01T12:00:00Z",
@@ -30,6 +31,7 @@ describe("incident workspace", () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(ok(url.endsWith("/me") ? { role: "operator" } : detail))));
     renderDetail();
     expect(await screen.findByText("VM deallocated")).toBeInTheDocument();
+    expect(screen.getByText("AI panel for incident 1")).toBeInTheDocument();
     expect(screen.getByText("Synthetic")).toBeInTheDocument();
     const timeline = screen.getByRole("region", { name: "Timeline" });
     expect(within(timeline).getAllByRole("listitem")[0]).toHaveTextContent("Deallocate");

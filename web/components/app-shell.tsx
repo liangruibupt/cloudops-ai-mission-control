@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GlobalSearch } from "./global-search";
+import { InvestigationPanel } from "./investigation-panel";
+import { NotificationCenter } from "./notification-center";
 
 const navigation = [
   ["Dashboard", "/"],
@@ -17,6 +19,7 @@ const navigation = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [dark, setDark] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -72,10 +75,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="shell-header flex flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-6 py-4">
           <span className="font-semibold">CloudOps AI Mission Control</span>
           <GlobalSearch />
+          <NotificationCenter />
+          <button type="button" aria-expanded={chatOpen} aria-controls="ai-investigation-panel" onClick={() => setChatOpen(!chatOpen)} className="rounded border px-3 py-2 text-sm">
+            AI investigation
+          </button>
           <button type="button" onClick={toggleTheme} className="rounded border px-3 py-2 text-sm">
             Switch to {dark ? "light" : "dark"} theme
           </button>
         </header>
+        {chatOpen && <div id="ai-investigation-panel" className="mx-auto max-w-7xl p-6"><InvestigationPanel /></div>}
         <main className="mx-auto max-w-7xl p-6">{children}</main>
       </div>
     </div>
