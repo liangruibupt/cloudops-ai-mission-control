@@ -12,7 +12,7 @@ _sensitive_key = re.compile(
 _assignment = re.compile(
     r"(?i)\b([\w-]*(?:password|secret|token|api[_-]?key|account[_-]?key|"
     r"""authorization|credential|connection[_-]?string))['"]?\s*[:=]\s*"""
-    r"""("(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^\s,;]+)"""
+    r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;]+)"""
 )
 _bearer = re.compile(r"(?i)\b(?:bearer|basic)\s+[a-z0-9._~+/-]+=*")
 _jwt = re.compile(r"\beyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\b")

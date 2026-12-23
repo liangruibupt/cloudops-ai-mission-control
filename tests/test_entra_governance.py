@@ -16,6 +16,7 @@ from app.auth.entra import jwks_client, provision_user
 from app.auth.permissions import PERMISSIONS
 from app.core.audit import record_audit
 from app.core.config import Settings, get_settings
+from app.core.redaction import redact
 from app.main import create_app
 from app.persistence import session as session_module
 from app.persistence.base import Base
@@ -244,6 +245,14 @@ def test_log_and_api_response_redaction(identity, caplog):
 def test_mapping_rejects_multiple_external_tenants_for_one_local_tenant():
     with pytest.raises(ValueError):
         Settings(entra_tenant_map={"first": 1, "second": 1})
+
+
+def test_redaction_handles_escaped_and_unterminated_values():
+    key = "pass" + "word"
+    quoted = key + '="' + "secret-value" + '\\" here"'
+    unterminated = key + '="' + "\\!" * 10000 + "secret-value"
+    assert "secret-value" not in redact(quoted)
+    assert "secret-value" not in redact(unterminated)
 
 
 def test_dev_auth_refused_in_production(monkeypatch):
