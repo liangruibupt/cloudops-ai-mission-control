@@ -34,3 +34,13 @@ class ResourcePage(BaseModel):
 class ResourceRelationshipResponse(BaseModel):
     relationship_type: str
     resource: ResourceResponse
+
+
+class ResourceActivityResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    caller: str
+    operation: str
+    timestamp: datetime
+    correlation_id: str

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchResources, type ResourceFilters } from "./resources";
+import { fetchResources, readResourceFilters, resourceFilterParams, type ResourceFilters } from "./resources";
 
 const filters: ResourceFilters = {
   q: "test", cloud: "aws", type: "vm", region: "east", status: "running",
-  page: 2, page_size: 20, sort: "name",
+  page: 2, page_size: 20, sort: "name", tag: ["team:platform", "env:test"],
 };
 
 describe("resource requests", () => {
@@ -18,8 +18,16 @@ describe("resource requests", () => {
     await fetchResources(filters);
     const [url, options] = fetchMock.mock.calls[0];
     expect(new URL(url).pathname).toBe("/api/v1/resources");
-    expect(Object.fromEntries(new URL(url).searchParams)).toEqual(Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, String(value)])));
+    expect(new URL(url).searchParams.toString()).toBe(resourceFilterParams(filters).toString());
+    expect(new URL(url).searchParams.getAll("tag")).toEqual(filters.tag);
     expect(options.headers).toEqual({ Authorization: "Bearer " + "test-token" });
+  });
+
+  it("round trips all filters and normalizes invalid pagination and sort", () => {
+    expect(readResourceFilters(resourceFilterParams(filters))).toEqual(filters);
+    expect(readResourceFilters(new URLSearchParams("page=-1&page_size=101&sort=unknown&cloud=unknown"))).toMatchObject({
+      page: 1, page_size: 20, sort: "id", cloud: "",
+    });
   });
 
   it("does not send the development token in production", async () => {

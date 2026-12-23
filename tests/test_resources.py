@@ -11,6 +11,7 @@ from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.persistence.base import Base
 from app.persistence.models import (
+    ActivityEvent,
     CloudAccount,
     Resource,
     ResourceRelationship,
@@ -57,6 +58,34 @@ def inventory():
         session.add(
             ResourceRelationship(
                 tenant_id=2, resource_id=1, related_resource_id=3, relationship_type="member"
+            )
+        )
+        activity_time = datetime(2026, 1, 1)
+        session.add_all(
+            ActivityEvent(
+                id=event_id,
+                tenant_id=1,
+                resource_id=1,
+                caller="synthetic-caller",
+                operation="update",
+                timestamp=activity_time + timedelta(minutes=event_id % 3),
+                correlation_id=f"synthetic-correlation-{event_id}",
+                payload={"internal": "not returned"},
+            )
+            for event_id in range(1, 106)
+        )
+        session.add_all(
+            ActivityEvent(
+                id=event_id,
+                tenant_id=tenant_id,
+                resource_id=resource_id,
+                caller="synthetic-caller",
+                operation="update",
+                timestamp=activity_time + timedelta(days=1),
+                correlation_id=f"synthetic-correlation-{event_id}",
+            )
+            for event_id, tenant_id, resource_id in (
+                (106, 2, 1), (107, 1, 101), (108, 1, 3), (109, 2, 101)
             )
         )
         session.commit()
@@ -185,6 +214,54 @@ def test_relationships_are_scoped_and_available_to_all_roles(inventory, user_id,
     assert client.get("/api/v1/resources/9999/relationships", headers=auth).status_code == 404
     assert client.get("/api/v1/resources/2/relationships", headers=auth).json() == []
     assert client.get(f"/api/v1/resources/{resource_id}/relationships").status_code == 401
+
+
+@pytest.mark.parametrize("user_id", [1, 3, 4])
+def test_activity_order_limit_and_schema(inventory, user_id):
+    client, settings, _ = inventory
+    expected_ids = sorted(range(1, 106), key=lambda event_id: (event_id % 3, event_id), reverse=True)
+    for params, count in (({}, 20), ({"limit": 1}, 1), ({"limit": 100}, 100)):
+        response = client.get(
+            "/api/v1/resources/1/activity", params=params, headers=headers(settings, user_id)
+        )
+        assert response.status_code == 200
+        events = response.json()
+        assert [event["id"] for event in events] == expected_ids[:count]
+        assert events[0] == {
+            "id": 104,
+            "caller": "synthetic-caller",
+            "operation": "update",
+            "timestamp": "2026-01-01T00:02:00",
+            "correlation_id": "synthetic-correlation-104",
+        }
+
+
+def test_activity_auth_isolation_and_empty(inventory):
+    client, settings, _ = inventory
+    assert client.get("/api/v1/resources/1/activity").status_code == 401
+    for user_id, own_id, foreign_id, empty_id in ((1, 1, 101, 2), (2, 101, 1, 102)):
+        auth = headers(settings, user_id)
+        response = client.get(f"/api/v1/resources/{own_id}/activity", headers=auth)
+        assert response.status_code == 200
+        assert all(event["id"] != 106 and event["id"] != 107 for event in response.json())
+        if user_id == 2:
+            assert [event["id"] for event in response.json()] == [109]
+        for resource_id in (foreign_id, 9999):
+            response = client.get(f"/api/v1/resources/{resource_id}/activity", headers=auth)
+            assert response.status_code == 404
+            assert response.json() == {"detail": "Resource not found"}
+        response = client.get(f"/api/v1/resources/{empty_id}/activity", headers=auth)
+        assert response.status_code == 200
+        assert response.json() == []
+
+
+@pytest.mark.parametrize("limit", [0, -1, 101, "abc"])
+def test_activity_invalid_limit(inventory, limit):
+    client, settings, _ = inventory
+    response = client.get(
+        "/api/v1/resources/1/activity", params={"limit": limit}, headers=headers(settings)
+    )
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize(
