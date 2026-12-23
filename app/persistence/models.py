@@ -89,10 +89,13 @@ class Tenant(Base):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (Index("uq_users_tenant_external_id", "tenant_id", "external_id", unique=True),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     role: Mapped[Role] = mapped_column(enum_type(Role))
+    external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    auth_disabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     tenant: Mapped["Tenant"] = relationship(back_populates="users")
 

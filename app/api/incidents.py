@@ -16,7 +16,12 @@ from app.api.schemas.incidents import (
     NoteResponse,
     StatusChange,
 )
-from app.auth.dependencies import Principal, get_principal, require_role, scoped_select
+from app.auth.dependencies import (
+    Principal,
+    get_principal,
+    require_permission,
+    scoped_select,
+)
 from app.domain.investigation import investigate_vm_deallocation
 from app.persistence.models import (
     ActivityEvent,
@@ -27,12 +32,11 @@ from app.persistence.models import (
     InvestigationNote,
     MetricSample,
     Resource,
-    Role,
 )
 from app.persistence.session import get_session
 
 router = APIRouter(prefix="/api/v1/incidents", tags=["incidents"])
-writer = require_role(Role.operator)
+writer = require_permission("incidents_write")
 SORT_FIELDS = {
     "id": Incident.id,
     "severity": Incident.severity,

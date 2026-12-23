@@ -80,7 +80,7 @@ def run_investigation_task(investigation_id: int):
         question = investigation.question
         provider_name = investigation.provider
         user = session.get(User, investigation.created_by)
-        if user is None or user.tenant_id != tenant_id:
+        if user is None or user.tenant_id != tenant_id or user.auth_disabled:
             return tenant_id, question, provider_name, None
         return tenant_id, question, provider_name, Principal(
             user_id=user.id, tenant_id=tenant_id, role=user.role
