@@ -1,8 +1,16 @@
 from importlib import metadata
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+
+from app.auth.dependencies import Principal, get_principal
 
 router = APIRouter()
+
+
+@router.get("/api/v1/me")
+def me(principal: Annotated[Principal, Depends(get_principal)]) -> Principal:
+    return principal
 
 
 @router.get("/health")
