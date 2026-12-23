@@ -6,6 +6,9 @@ Requires Python 3.12 or newer.
 # Install
 pip install -e ".[dev]"
 
+# Initialize or upgrade the database (set DATABASE_URL to use PostgreSQL)
+alembic upgrade head
+
 # Run
 uvicorn app.main:app --reload
 
