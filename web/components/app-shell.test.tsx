@@ -21,7 +21,7 @@ describe("app shell", () => {
     renderShell();
     for (const [name, path] of [
       ["Dashboard", "/"], ["Resources", "/resources"], ["Incidents", "/incidents"],
-      ["AI Agent", "/ai-agent"], ["Automation", "/automation"], ["Cost", "/cost"],
+      ["AI Agent", "/ai-agent"], ["Approvals", "/approvals"], ["Automation", "/automation"], ["Audit logs", "/audit-logs"], ["Cost", "/cost"],
       ["Settings", "/settings"],
     ]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", path);
