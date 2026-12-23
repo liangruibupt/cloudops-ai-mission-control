@@ -16,7 +16,7 @@ Prerequisites: Docker Engine and Docker Compose. No cloud credentials are needed
 
 ```bash
 cp .env.example .env
-# Edit .env and change POSTGRES_PASSWORD to a URL-safe local development password.
+# Add POSTGRES_PASSWORD with a unique URL-safe local development password to .env.
 docker compose up --build
 ```
 
@@ -28,6 +28,9 @@ Set `POSTGRES_PASSWORD` before the database volume is created. Changing it later
 does not update an existing volume.
 The API migrates the database and seeds it only when it is empty, so restarting
 preserves existing data.
+The settings template documents application environment variables; Compose
+passes only the variables explicitly listed in `compose.yaml` to containers.
+See [deployment](docs/deployment.md) for the topology and configuration limits.
 
 The seed creates no users. The supplied Compose API has no `DEV_AUTH_SECRET`,
 and its production web build does not send development tokens, so protected
@@ -257,7 +260,8 @@ tenant-scoped functions in `app.cloud.queries` expose the same queries to servic
 `AI_PROVIDER` to `anthropic` or `foundry` to make real provider calls.
 Anthropic requires `ANTHROPIC_API_KEY`; Foundry requires `FOUNDRY_ENDPOINT`
 and `FOUNDRY_DEPLOYMENT`, using `DefaultAzureCredential` with optional
-`FOUNDRY_API_KEY` fallback. See [AI providers](docs/adr/0002-ai-providers.md).
+`FOUNDRY_API_KEY` fallback. See [AI providers](docs/adr/0002-ai-providers.md)
+and [deployment](docs/deployment.md) for keyless Foundry configuration.
 
 ## Agent tools
 
