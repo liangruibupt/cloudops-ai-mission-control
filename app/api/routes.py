@@ -4,10 +4,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.api.cost import router as cost_router
+from app.api.investigations import router as investigations_router
 from app.auth.dependencies import Principal, get_principal
 
 router = APIRouter()
 router.include_router(cost_router)
+router.include_router(investigations_router)
 
 
 @router.get("/api/v1/me")
