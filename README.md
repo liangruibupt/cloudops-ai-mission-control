@@ -6,15 +6,16 @@ Prerequisites: Docker Engine and Docker Compose. No cloud credentials are needed
 
 ```bash
 cp .env.example .env
+# Edit .env and change POSTGRES_PASSWORD to a URL-safe local development password.
 docker compose up --build
 ```
 
 Open the web UI at http://localhost:3000 and the API at http://localhost:8000
 (health check: http://localhost:8000/health; API docs: http://localhost:8000/docs).
 PostgreSQL and Redis are available only inside the Compose network. The database
-uses a default, local-only development password; this setup is not for production.
-If overriding `POSTGRES_PASSWORD`, use URL-safe characters and set it before the
-database volume is created. Changing it later does not update an existing volume.
+uses the local development password from `.env`; this setup is not for production.
+Set `POSTGRES_PASSWORD` before the database volume is created. Changing it later
+does not update an existing volume.
 The API migrates the database and seeds it only when it is empty, so restarting
 preserves existing data.
 

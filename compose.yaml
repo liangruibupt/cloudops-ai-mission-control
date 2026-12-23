@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: cloudops
       POSTGRES_USER: cloudops
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +24,7 @@ services:
   api:
     build: .
     environment:
-      DATABASE_URL: "postgresql://cloudops:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/cloudops"
+      DATABASE_URL: "postgresql://cloudops:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/cloudops"
       REDIS_URL: redis://redis:6379/0
       APP_ENV: development
     command: >-
