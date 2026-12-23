@@ -5,7 +5,6 @@ const modules: Record<string, string> = {
   incidents: "Incidents",
   "ai-agent": "AI Agent",
   automation: "Automation",
-  cost: "Cost",
   settings: "Settings",
 };
 
