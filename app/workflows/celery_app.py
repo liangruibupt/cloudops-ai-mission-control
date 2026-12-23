@@ -8,6 +8,18 @@ celery_app = Celery(
     include=["app.workflows.investigations"],
 )
 
+celery_app.conf.update(
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
+    broker_transport_options={"visibility_timeout": 900},
+    beat_schedule={
+        "reconcile-stale-investigations": {
+            "task": "app.workflows.investigations.reconcile_stale_investigations",
+            "schedule": 60.0,
+        },
+    },
+)
+
 
 @celery_app.task
 def ping() -> str:
