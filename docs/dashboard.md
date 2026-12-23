@@ -7,6 +7,7 @@ belong to a matching resource; unlinked records are included only without filter
 Incident links and resources must belong to the authenticated tenant.
 
 `GET /api/v1/dashboard/summary` counts `vm` and `ec2` resources as VMs;
+VM states `running`, `stopped`, and `deallocated` are case-sensitive, and
 `deallocated` VMs count as stopped. Incidents are active unless their status is
 `resolved` or `closed` (case-insensitive). Since there is no alert model, critical
 alerts are active incidents with severity `critical` (case-insensitive).

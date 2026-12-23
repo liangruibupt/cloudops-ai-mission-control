@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -7,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+import app.api.dashboard as dashboard_api
 from app.auth.dev import mint_dev_token
 from app.core.config import Settings, get_settings
 from app.main import create_app
@@ -26,12 +28,19 @@ from app.persistence.session import get_session
 
 
 @pytest.fixture
-def dashboard():
+def dashboard(monkeypatch):
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     Base.metadata.create_all(engine)
     now = datetime.now(UTC)
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz) if tz else now.replace(tzinfo=None)
+
+    monkeypatch.setattr(dashboard_api, "datetime", FixedDateTime)
     with Session(engine) as session:
         session.add_all([Tenant(id=1, name="one"), Tenant(id=2, name="two")])
         session.add_all(User(id=i, tenant_id=i, role=Role.viewer) for i in (1, 2))
@@ -64,6 +73,8 @@ def dashboard():
             IncidentResource(tenant_id=1, incident_id=1, resource_id=1),
             IncidentResource(tenant_id=1, incident_id=1, resource_id=2),
             IncidentResource(tenant_id=1, incident_id=2, resource_id=3),
+            IncidentResource(tenant_id=2, incident_id=5, resource_id=5),
+            # Deliberately inconsistent links test tenant checks on both sides.
             IncidentResource(tenant_id=2, incident_id=4, resource_id=1),
             IncidentResource(tenant_id=1, incident_id=5, resource_id=1),
         ])
@@ -130,6 +141,14 @@ def test_summary_exact_values_and_isolation(dashboard):
     other = client.get("/api/v1/dashboard/summary", headers=headers(settings, 2)).json()
     assert (other["total_resources"], other["active_incidents"], other["critical_alerts"]) == (1, 1, 1)
     assert other["estimated_monthly_spend"]["by_currency"] == {"USD": "900.00"}
+    filtered_other = client.get(
+        "/api/v1/dashboard/summary",
+        params={"provider": "aws", "type": "ec2", "region": "west"},
+        headers=headers(settings, 2),
+    ).json()
+    assert (filtered_other["total_resources"], filtered_other["active_incidents"]) == (1, 1)
+    assert (filtered_other["critical_alerts"], filtered_other["health_score"]) == (1, 85)
+    assert filtered_other["estimated_monthly_spend"]["by_currency"] == {"USD": "900.00"}
 
 
 def test_summary_filters_and_empty_results(dashboard):
@@ -183,9 +202,34 @@ def test_timeseries_ranges_and_filters(dashboard, range_value, values):
     ).json()
     assert 40 not in [point["average"] for point in azure["points"]]
     other = client.get(
-        "/api/v1/dashboard/timeseries", params={"range": range_value}, headers=headers(settings, 2)
+        "/api/v1/dashboard/timeseries",
+        params={"range": range_value, "provider": "aws", "type": "ec2", "region": "west"},
+        headers=headers(settings, 2),
     ).json()
     assert [point["average"] for point in other["points"]] == [900]
+
+
+def test_timeseries_window_boundaries_and_auth(dashboard):
+    client, settings = dashboard
+    assert client.get("/api/v1/dashboard/timeseries").status_code == 401
+    now = dashboard_api.datetime.now(UTC)
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        for offset, value in [
+            (timedelta(hours=24), 1),
+            (timedelta(hours=24, microseconds=1), 2),
+            (timedelta(0), 3),
+            (-timedelta(microseconds=1), 4),
+        ]:
+            session.add(MetricSample(
+                tenant_id=1, resource_id=1, metric_name="boundary",
+                timestamp=now - offset, value=value,
+            ))
+        session.commit()
+    response = client.get("/api/v1/dashboard/timeseries", headers=headers(settings)).json()
+    assert response["range"] == "24h"
+    assert [point["average"] for point in response["points"] if point["metric_name"] == "boundary"] == [
+        1, 3,
+    ]
 
 
 @pytest.mark.parametrize("endpoint", ["summary", "timeseries"])

@@ -1,4 +1,3 @@
-from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -125,18 +124,19 @@ def timeseries(
             MetricSample.timestamp <= now,
         )
     )
-    buckets: dict[tuple[datetime, str], list[float]] = defaultdict(list)
+    buckets: dict[tuple[datetime, str], tuple[float, int]] = {}
     for timestamp, name, value in samples:
         timestamp = timestamp.replace(tzinfo=UTC) if timestamp.tzinfo is None else timestamp.astimezone(UTC)
         bucket = timestamp.replace(minute=0, second=0, microsecond=0)
         if range != "24h":
             bucket = bucket.replace(hour=0)
-        buckets[bucket, name].append(value)
+        total, count = buckets.get((bucket, name), (0.0, 0))
+        buckets[bucket, name] = (total + value, count + 1)
     return DashboardTimeSeries(
         range=range,
         points=[
-            TimeSeriesPoint(timestamp=timestamp, metric_name=name, average=sum(values) / len(values),
-                            sample_count=len(values))
-            for (timestamp, name), values in sorted(buckets.items())
+            TimeSeriesPoint(timestamp=timestamp, metric_name=name, average=total / count,
+                            sample_count=count)
+            for (timestamp, name), (total, count) in sorted(buckets.items())
         ],
     )
