@@ -17,6 +17,9 @@ from app.persistence import session as session_module
 from app.persistence.base import Base
 from app.persistence.models import (
     ActivityEvent,
+    ApprovalRequest,
+    ApprovalSource,
+    AutomationExecution,
     CloudAccount,
     Incident,
     InvestigationNote,
@@ -288,12 +291,11 @@ def test_approval_tool_only_records_pending_request(api):
     with factory() as session:
         context = ToolContext(Principal(user_id=1, tenant_id=1, role=Role.operator), session)
         result = TOOLS["request_action_approval"].execute(context, {
-            "incident_id": 1, "action": "restart VM", "reason": "restore service",
+            "operation": "restart_vm", "target_resource_id": 1,
         })
         assert result["status"] == "pending"
-        note = session.get(InvestigationNote, result["id"])
-        assert json.loads(note.text) == {
-            "type": "approval_request", "status": "pending", "action": "restart VM",
-            "reason": "restore service",
-        }
+        request = session.get(ApprovalRequest, result["id"])
+        assert request.source == ApprovalSource.agent
+        assert request.change_preview["change"]["effect"] == "restart"
+        assert session.scalar(select(AutomationExecution)) is None
         assert session.get(Resource, 1).state == "deallocated"

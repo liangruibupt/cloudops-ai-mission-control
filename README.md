@@ -153,6 +153,6 @@ returns JSON-compatible data or an `error` with a code and message, and treats
 stored content as untrusted. Reports and remediation use stored evidence and
 recommendations; missing recommendations are reported rather than invented.
 
-Approval requests are stored as JSON investigation notes with type
-`approval_request` and status `pending`. They do not operate on cloud resources;
-the real approval workflow and execution are deferred to phase 5.
+The approval tool accepts a structured `operation`, `target_resource_id` where
+applicable, and operation-specific `params`. It creates a pending approval with
+a change preview; it does not execute the operation.
