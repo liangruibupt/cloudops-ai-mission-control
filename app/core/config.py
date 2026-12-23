@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     dev_auth_secret: str | None = None
     ai_provider: str = "mock"
     anthropic_api_key: str | None = None
+    anthropic_model: str = "claude-sonnet-4-5-20250929"
     foundry_endpoint: str | None = None
     foundry_api_key: str | None = None
     foundry_deployment: str | None = None
