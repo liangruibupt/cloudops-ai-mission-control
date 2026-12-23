@@ -56,6 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen md:flex">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3 focus:text-slate-900">Skip to main content</a>
       <aside className={`bg-slate-900 p-5 text-white md:min-h-screen ${collapsed ? "md:w-24" : "md:w-56"}`}>
         <div className="mb-6 flex items-center justify-between gap-2">
           {!collapsed && <span className="font-bold">CloudOps</span>}
@@ -86,7 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </header>
         {chatOpen && <div id="ai-investigation-panel" className="mx-auto max-w-7xl p-6"><InvestigationPanel /></div>}
-        <main className="mx-auto max-w-7xl p-6">{children}</main>
+        <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl p-6">{children}</main>
       </div>
     </div>
   );
