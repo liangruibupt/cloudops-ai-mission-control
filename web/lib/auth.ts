@@ -17,6 +17,8 @@ export class ExpiredSessionError extends Error {
 }
 
 export function tokenExpiry(value: string): number | null {
+  const devToken = /^[1-9]\d{0,18}\.(\d{1,12})\.[0-9a-f]{64}$/.exec(value);
+  if (devToken) return Number(devToken[1]) * 1000;
   try {
     const payload = value.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
     const decoded = JSON.parse(atob(payload)) as { exp?: unknown };
@@ -77,9 +79,12 @@ export function authHeaders(): Record<string, string> {
   return token ? { Authorization: "Bearer " + token } : {};
 }
 
-export function authFetch(input: RequestInfo | URL, options: RequestInit = {}): Promise<Response> {
+export async function authFetch(input: RequestInfo | URL, options: RequestInit = {}): Promise<Response> {
   const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
-  return fetch(input, { ...options, signal });
+  const requestRevision = revision;
+  const response = await fetch(input, { ...options, signal });
+  if (response.status === 401 && token && requestRevision === revision) clearToken();
+  return response;
 }
 
 export function checkSession(response: Response): void {

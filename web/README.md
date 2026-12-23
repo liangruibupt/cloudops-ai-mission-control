@@ -47,6 +47,7 @@ secret. The token stays in memory unless “Keep for this tab” is selected, in
 which case it is stored in sessionStorage. Clearing or replacing it closes
 streams, aborts requests, and clears cached data. Never use production
 credentials or put tokens or signing secrets in frontend environment variables.
+An expired or rejected token is cleared, and requires a new token to be entered.
 
 Verify the app with:
 

@@ -99,9 +99,9 @@ describe("dashboard", () => {
     expect(await screen.findByText("cpu")).toBeInTheDocument();
   });
 
-  it.each([401, 403])("shows permission denied for %s", async (status) => {
+  it.each([401, 403])("shows the appropriate auth error for %s", async (status) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status }));
     renderPage();
-    expect(await screen.findAllByText(/Permission denied/)).toHaveLength(2);
+    expect(await screen.findAllByText(status === 401 ? /Session expired/ : /Permission denied/)).toHaveLength(2);
   });
 });

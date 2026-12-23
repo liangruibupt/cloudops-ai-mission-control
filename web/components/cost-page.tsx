@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableCell, TableHead } from "@/components/ui/table";
 import { CostApiError, fetchCost, type Amount, type CostData } from "@/lib/cost";
+import { ExpiredSessionError } from "@/lib/auth";
 
 function money({ currency, amount }: Amount) {
   return `${currency} ${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -156,7 +157,7 @@ export function CostPage() {
       </p>
       {isPending ? <Card><p role="status">Loading cost intelligence...</p></Card> : isError ? (
         <Card role="alert">
-          <p>{denied ? "Permission denied. Sign in with an account that can view cost intelligence." : "Could not load cost intelligence. Please try again."}</p>
+          <p>{error instanceof ExpiredSessionError ? error.message : denied ? "Permission denied. Sign in with an account that can view cost intelligence." : "Could not load cost intelligence. Please try again."}</p>
           <Button className="mt-3" variant="outline" onClick={() => refetch()}>Retry</Button>
         </Card>
       ) : <Dashboard data={data} />}
