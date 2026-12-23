@@ -5,12 +5,14 @@ from enum import Enum
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
     ForeignKey,
     Numeric,
     String,
+    false,
     true,
 )
 from sqlalchemy import Enum as SAEnum
@@ -160,9 +162,16 @@ class Incident(Base):
     status: Mapped[str] = mapped_column(String(255))
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     summary: Mapped[str] = mapped_column(String)
+    root_cause_hypothesis: Mapped[str | None] = mapped_column(String)
+    hypothesis_confidence: Mapped[str | None] = mapped_column(String(255))
+    recommended_remediation: Mapped[str | None] = mapped_column(String)
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     tenant: Mapped["Tenant"] = relationship(back_populates="incidents")
     resource_links: Mapped[list["IncidentResource"]] = relationship(back_populates="incident")
+    event_links: Mapped[list["IncidentEvent"]] = relationship(back_populates="incident")
+    notes: Mapped[list["InvestigationNote"]] = relationship(back_populates="incident")
+    evidence: Mapped[list["EvidenceItem"]] = relationship(back_populates="incident")
 
 
 class IncidentResource(Base):
@@ -175,3 +184,55 @@ class IncidentResource(Base):
     tenant: Mapped["Tenant"] = relationship()
     incident: Mapped["Incident"] = relationship(back_populates="resource_links")
     resource: Mapped["Resource"] = relationship(back_populates="incident_links")
+
+
+class IncidentEvent(Base):
+    __tablename__ = "incident_events"
+
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"), primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("activity_events.id"), primary_key=True)
+
+    tenant: Mapped["Tenant"] = relationship()
+    incident: Mapped["Incident"] = relationship(back_populates="event_links")
+    event: Mapped["ActivityEvent"] = relationship()
+
+
+class InvestigationNote(Base):
+    __tablename__ = "investigation_notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"))
+    author: Mapped[str] = mapped_column(String(255))
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    text: Mapped[str] = mapped_column(String)
+
+    tenant: Mapped["Tenant"] = relationship()
+    incident: Mapped["Incident"] = relationship(back_populates="notes")
+
+
+class EvidenceItem(Base):
+    __tablename__ = "evidence_items"
+    __table_args__ = (
+        CheckConstraint(
+            "(kind = 'observation' AND activity_event_id IS NOT NULL "
+            "AND metric_sample_id IS NULL) OR "
+            "(kind = 'metric' AND metric_sample_id IS NOT NULL "
+            "AND activity_event_id IS NULL)",
+            name="ck_evidence_items_kind_reference",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    activity_event_id: Mapped[int | None] = mapped_column(ForeignKey("activity_events.id"))
+    metric_sample_id: Mapped[int | None] = mapped_column(ForeignKey("metric_samples.id"))
+    description: Mapped[str] = mapped_column(String)
+
+    tenant: Mapped["Tenant"] = relationship()
+    incident: Mapped["Incident"] = relationship(back_populates="evidence")
+    activity_event: Mapped["ActivityEvent | None"] = relationship()
+    metric_sample: Mapped["MetricSample | None"] = relationship()

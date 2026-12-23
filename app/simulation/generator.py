@@ -31,6 +31,9 @@ def generate(seed: int) -> dict[str, list[dict]]:
             "metric_samples",
             "incidents",
             "incident_resources",
+            "incident_events",
+            "investigation_notes",
+            "evidence_items",
         )
     }
 
@@ -93,7 +96,7 @@ def generate(seed: int) -> dict[str, list[dict]]:
     vm["state"] = "deallocated"
 
     def event(resource, operation, when, correlation, caller, **payload):
-        add(
+        return add(
             "activity_events",
             tenant_id=resource["tenant_id"],
             resource_id=resource["id"],
@@ -104,7 +107,7 @@ def generate(seed: int) -> dict[str, list[dict]]:
             payload={"synthetic": True, **payload},
         )
 
-    def incident(resource, summary, when):
+    def incident(resource, summary, when, events):
         row = add(
             "incidents",
             tenant_id=resource["tenant_id"],
@@ -112,6 +115,7 @@ def generate(seed: int) -> dict[str, list[dict]]:
             status="open",
             detected_at=stamp(when),
             summary=f"Synthetic: {summary}",
+            is_synthetic=True,
         )
         data["incident_resources"].append(
             {
@@ -120,10 +124,25 @@ def generate(seed: int) -> dict[str, list[dict]]:
                 "resource_id": resource["id"],
             }
         )
+        for item in events:
+            data["incident_events"].append(
+                {"tenant_id": resource["tenant_id"], "incident_id": row["id"],
+                 "event_id": item["id"]}
+            )
+            add(
+                "evidence_items",
+                tenant_id=resource["tenant_id"],
+                incident_id=row["id"],
+                kind="observation",
+                activity_event_id=item["id"],
+                metric_sample_id=None,
+                description=f"Activity: {item['operation']} ({item['payload']['status']})",
+            )
+        return row
 
     correlation = f"synthetic-deallocate-{rng.getrandbits(64):016x}"
     caller = "synthetic-operator@example.invalid"
-    event(
+    started = event(
         vm,
         "Microsoft.Compute/virtualMachines/deallocate/action",
         DEALLOCATION_TIME,
@@ -132,7 +151,7 @@ def generate(seed: int) -> dict[str, list[dict]]:
         status="started",
         message="Synthetic deallocation request accepted",
     )
-    event(
+    completed = event(
         vm,
         "Microsoft.Compute/virtualMachines/deallocate/action",
         DEALLOCATION_TIME + timedelta(minutes=1),
@@ -141,7 +160,10 @@ def generate(seed: int) -> dict[str, list[dict]]:
         status="succeeded",
         message="Synthetic deallocation completed",
     )
-    incident(vm, "Azure VM unexpectedly deallocated at 04:30 UTC", DEALLOCATION_TIME)
+    deallocation = incident(
+        vm, "Azure VM unexpectedly deallocated at 04:30 UTC", DEALLOCATION_TIME,
+        [started, completed],
+    )
 
     for index in range(29):
         summary, operation, azure_type, aws_type = SCENARIOS[index % len(SCENARIOS)]
@@ -155,7 +177,7 @@ def generate(seed: int) -> dict[str, list[dict]]:
         ]
         resource = rng.choice(candidates)
         when = REFERENCE_TIME - timedelta(days=index + 1)
-        event(
+        detected = event(
             resource,
             operation,
             when,
@@ -163,7 +185,7 @@ def generate(seed: int) -> dict[str, list[dict]]:
             caller,
             status="detected",
         )
-        incident(resource, summary, when)
+        incident(resource, summary, when, [detected])
 
     while len(data["activity_events"]) < 1000:
         resource = rng.choice(data["resources"])
@@ -193,13 +215,22 @@ def generate(seed: int) -> dict[str, list[dict]]:
                 value=round(rng.uniform(0.5, 3) if index % 8 == 1 else rng.uniform(5, 95), 2),
             )
     for offset, value in ((-5, 35.0), (5, 0.0)):
-        add(
+        sample = add(
             "metric_samples",
             tenant_id=vm["tenant_id"],
             resource_id=vm["id"],
             metric_name="cpu_percent",
             timestamp=stamp(DEALLOCATION_TIME + timedelta(minutes=offset)),
             value=value,
+        )
+        add(
+            "evidence_items",
+            tenant_id=vm["tenant_id"],
+            incident_id=deallocation["id"],
+            kind="metric",
+            activity_event_id=None,
+            metric_sample_id=sample["id"],
+            description="CPU utilization around deallocation",
         )
 
     groups = {
