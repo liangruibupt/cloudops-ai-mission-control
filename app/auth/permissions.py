@@ -6,6 +6,6 @@ PERMISSIONS = {
     "investigation_start": frozenset({Role.operator, Role.admin}),
     "approval_request": frozenset({Role.operator, Role.admin}),
     "approval_decide": frozenset({Role.admin}),
-    "automation_read": frozenset({Role.viewer, Role.operator, Role.admin}),
+    "automation_read": frozenset({Role.operator, Role.admin}),
     "audit_read": frozenset({Role.admin}),
 }
