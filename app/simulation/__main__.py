@@ -12,8 +12,11 @@ from app.persistence.models import (
     ActivityEvent,
     CloudAccount,
     CostRecord,
+    EvidenceItem,
     Incident,
+    IncidentEvent,
     IncidentResource,
+    InvestigationNote,
     MetricSample,
     Resource,
     ResourceRelationship,
@@ -33,6 +36,9 @@ MODELS = (
     MetricSample,
     Incident,
     IncidentResource,
+    IncidentEvent,
+    InvestigationNote,
+    EvidenceItem,
 )
 TIME_FIELDS = {"last_synced_at", "timestamp", "detected_at"}
 
@@ -71,6 +77,8 @@ def seed_database(seed: int, reset: bool = False, if_empty: bool = False) -> boo
                 }
                 for row in dataset[table.name]
             ]
+            if not rows:
+                continue
             connection.execute(insert(table), rows)
             if connection.dialect.name == "postgresql" and "id" in table.c:
                 connection.execute(

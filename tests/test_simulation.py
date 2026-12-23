@@ -11,7 +11,9 @@ from sqlalchemy import create_engine, func, select, text
 from app.persistence.models import (
     ActivityEvent,
     CostRecord,
+    EvidenceItem,
     Incident,
+    IncidentEvent,
     MetricSample,
     Resource,
     ResourceRelationship,
@@ -48,6 +50,22 @@ def test_generate_is_deterministic_and_covers_inventory():
         resource["tags"]["synthetic"] == "true" for resource in dataset["resources"]
     )
     assert len(dataset["incidents"]) >= 30
+    assert all(incident["is_synthetic"] for incident in dataset["incidents"])
+    assert all(
+        any(name in incident["summary"] for incident in dataset["incidents"])
+        for name in (
+            "CPU saturation", "Storage exhaustion", "Network connectivity failure",
+            "Unauthorized configuration change", "Cloud cost anomaly",
+        )
+    )
+    incidents = {incident["id"]: incident for incident in dataset["incidents"]}
+    events = {event["id"]: event for event in dataset["activity_events"]}
+    assert {link["incident_id"] for link in dataset["incident_events"]} == set(incidents)
+    assert all(
+        link["tenant_id"] == incidents[link["incident_id"]]["tenant_id"]
+        == events[link["event_id"]]["tenant_id"]
+        for link in dataset["incident_events"]
+    )
     assert len(dataset["activity_events"]) >= 1000
     compute = {
         resource["id"]
@@ -100,10 +118,30 @@ def test_deallocation_scenario_has_correlated_evidence():
         for link in data["incident_resources"]
         if link["resource_id"] == resource["id"]
     }
-    assert any(
-        "04:30" in incident["summary"] and incident["id"] in incident_ids
-        for incident in data["incidents"]
+    incident = next(
+        incident for incident in data["incidents"]
+        if "04:30" in incident["summary"] and incident["id"] in incident_ids
     )
+    assert incident["is_synthetic"]
+    links = [link for link in data["incident_events"] if link["incident_id"] == incident["id"]]
+    assert {link["event_id"] for link in links} == {item["id"] for item in related}
+    assert all(link["tenant_id"] == incident["tenant_id"] for link in links)
+    evidence = [item for item in data["evidence_items"] if item["incident_id"] == incident["id"]]
+    assert all(item["tenant_id"] == incident["tenant_id"] for item in evidence)
+    assert {item["activity_event_id"] for item in evidence if item["kind"] == "observation"} == {
+        item["id"] for item in related
+    }
+    samples = {
+        sample["id"]: sample for sample in data["metric_samples"]
+        if sample["id"] in {
+            item["metric_sample_id"] for item in evidence if item["kind"] == "metric"
+        }
+    }
+    assert {
+        (datetime.fromisoformat(sample["timestamp"]) - when, sample["value"])
+        for sample in samples.values()
+        if sample["resource_id"] == resource["id"] and sample["tenant_id"] == incident["tenant_id"]
+    } == {(timedelta(minutes=-5), 35.0), (timedelta(minutes=5), 0.0)}
     timestamps = [
         datetime.fromisoformat(sample["timestamp"])
         for sample in data["metric_samples"]
@@ -217,6 +255,14 @@ def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
             )
         ).all()
         assert connection.scalar(select(func.count()).select_from(Incident)) == 30
+        assert connection.scalar(
+            select(func.count()).select_from(Incident).where(Incident.is_synthetic.is_(True))
+        ) == 30
+        assert connection.scalar(select(func.count()).select_from(IncidentEvent)) == 31
+        assert connection.scalar(select(func.count()).select_from(EvidenceItem)) == 33
+        saved_evidence = connection.execute(
+            select(EvidenceItem.__table__).order_by(EvidenceItem.id)
+        ).all()
         assert (
             connection.scalar(select(func.count()).select_from(ActivityEvent)) == 1000
         )
@@ -249,5 +295,8 @@ def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
                 ResourceRelationship.resource_id, ResourceRelationship.related_resource_id
             )
         ).all() == saved_links
+        assert connection.execute(
+            select(EvidenceItem.__table__).order_by(EvidenceItem.id)
+        ).all() == saved_evidence
         assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
     engine.dispose()

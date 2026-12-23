@@ -214,6 +214,34 @@ def test_migration_upgrade_matches_models_and_downgrade(tmp_path):
     engine.dispose()
 
 
+def test_migration_preserves_existing_incidents(tmp_path):
+    database_url = f"sqlite:///{tmp_path / 'existing.db'}"
+    env = {**os.environ, "DATABASE_URL": database_url}
+
+    def upgrade(revision):
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "-c", str(ROOT / "alembic.ini"),
+             "upgrade", revision],
+            cwd=ROOT, env=env, check=True, capture_output=True, text=True,
+        )
+
+    upgrade("26d8d224a2c4")
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO tenants (id, name) VALUES (1, 'existing')"))
+        connection.execute(text(
+            "INSERT INTO incidents (id, tenant_id, severity, status, detected_at, summary) "
+            "VALUES (1, 1, 'high', 'open', '2025-01-01 04:30:00', 'existing')"
+        ))
+    upgrade("head")
+    with Session(engine) as session:
+        incident = session.get(Incident, 1)
+        assert incident.summary == "existing"
+        assert incident.is_synthetic is False
+        assert incident.root_cause_hypothesis is None
+    engine.dispose()
+
+
 def test_postgresql_url_has_a_driver():
     engine = create_engine("postgresql://")
     assert engine.dialect.name == "postgresql"
