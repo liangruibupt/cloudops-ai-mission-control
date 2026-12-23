@@ -4,9 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.schemas.resources import ResourcePage, ResourceResponse
+from app.api.schemas.resources import (
+    ResourcePage,
+    ResourceRelationshipResponse,
+    ResourceResponse,
+)
 from app.auth.dependencies import Principal, get_principal, scoped_select
-from app.persistence.models import Provider, Resource
+from app.persistence.models import Provider, Resource, ResourceRelationship
 from app.persistence.session import get_session
 
 router = APIRouter(prefix="/api/v1/resources", tags=["resources"])
@@ -87,3 +91,27 @@ def get_resource(
     if resource is None:
         raise HTTPException(status_code=404, detail="Resource not found")
     return resource
+
+
+@router.get("/{resource_id}/relationships", response_model=list[ResourceRelationshipResponse])
+def get_resource_relationships(
+    resource_id: int,
+    principal: Annotated[Principal, Depends(get_principal)],
+    session: Annotated[Session, Depends(get_session)],
+) -> list[ResourceRelationshipResponse]:
+    get_resource(resource_id, principal, session)
+    statement = (
+        scoped_select(Resource, principal)
+        .join(ResourceRelationship, ResourceRelationship.related_resource_id == Resource.id)
+        .where(
+            ResourceRelationship.tenant_id == principal.tenant_id,
+            ResourceRelationship.resource_id == resource_id,
+        )
+        .order_by(Resource.id)
+    )
+    return [
+        ResourceRelationshipResponse(relationship_type=kind, resource=resource)
+        for resource, kind in session.execute(
+            statement.add_columns(ResourceRelationship.relationship_type)
+        )
+    ]

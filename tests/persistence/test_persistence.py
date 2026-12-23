@@ -156,6 +156,13 @@ def test_migration_upgrade_matches_models_and_downgrade(tmp_path):
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
     engine.dispose()
 
+    alembic("downgrade", "67cb89ee586a")
+    engine = create_engine(env["DATABASE_URL"])
+    assert {"resources", "tenants"} <= set(inspect(engine).get_table_names())
+    assert "cost_records" not in inspect(engine).get_table_names()
+    assert "resource_relationships" not in inspect(engine).get_table_names()
+    engine.dispose()
+    alembic("upgrade", "head")
     alembic("downgrade", "base")
     engine = create_engine(env["DATABASE_URL"])
     assert set(inspect(engine).get_table_names()) == {"alembic_version"}

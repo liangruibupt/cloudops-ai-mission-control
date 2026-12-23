@@ -25,6 +25,8 @@ def generate(seed: int) -> dict[str, list[dict]]:
             "tenants",
             "cloud_accounts",
             "resources",
+            "resource_relationships",
+            "cost_records",
             "activity_events",
             "metric_samples",
             "incidents",
@@ -51,7 +53,9 @@ def generate(seed: int) -> dict[str, list[dict]]:
                     cloud_account_id=account["id"],
                     provider=provider,
                     resource_type=types[index % len(types)],
-                    region=rng.choice(("region-a", "region-b", "region-c")),
+                    region=("region-a", "region-b", "region-c")[
+                        (index // len(types)) % 3
+                    ],
                     state=rng.choice(("running", "stopped")),
                     tags={
                         "synthetic": "true",
@@ -59,6 +63,31 @@ def generate(seed: int) -> dict[str, list[dict]]:
                     },
                     last_synced_at=stamp(REFERENCE_TIME),
                 )
+
+    related_types = {
+        "vm": ("managed_disk", "vnet", "resource_group", "subscription"),
+        "ec2": ("ebs", "vpc", "region"),
+    }
+    for resource in data["resources"]:
+        for related_type in related_types.get(resource["resource_type"], ()):
+            candidates = [
+                candidate
+                for candidate in data["resources"]
+                if candidate["cloud_account_id"] == resource["cloud_account_id"]
+                and candidate["resource_type"] == related_type
+                and candidate["region"] == resource["region"]
+            ]
+            related = candidates[resource["id"] % len(candidates)]
+            data["resource_relationships"].append(
+                {
+                    "tenant_id": resource["tenant_id"],
+                    "resource_id": resource["id"],
+                    "related_resource_id": related["id"],
+                    "relationship_type": (
+                        "attached" if related_type in ("managed_disk", "ebs") else "member"
+                    ),
+                }
+            )
 
     vm = data["resources"][0]
     vm["state"] = "deallocated"
@@ -147,9 +176,12 @@ def generate(seed: int) -> dict[str, list[dict]]:
             status="succeeded",
         )
 
-    for resource in data["resources"]:
-        if resource["resource_type"] not in ("vm", "ec2"):
-            continue
+    compute = [
+        resource
+        for resource in data["resources"]
+        if resource["resource_type"] in ("vm", "ec2")
+    ]
+    for index, resource in enumerate(compute):
         for day in range(90):
             when = REFERENCE_TIME.replace(hour=4, minute=0) - timedelta(days=89 - day)
             add(
@@ -158,7 +190,7 @@ def generate(seed: int) -> dict[str, list[dict]]:
                 resource_id=resource["id"],
                 metric_name="cpu_percent",
                 timestamp=stamp(when),
-                value=round(rng.uniform(5, 95), 2),
+                value=round(rng.uniform(0.5, 3) if index % 8 == 1 else rng.uniform(5, 95), 2),
             )
     for offset, value in ((-5, 35.0), (5, 0.0)):
         add(
@@ -169,4 +201,31 @@ def generate(seed: int) -> dict[str, list[dict]]:
             timestamp=stamp(DEALLOCATION_TIME + timedelta(minutes=offset)),
             value=value,
         )
+
+    groups = {
+        link["resource_id"]: link["related_resource_id"]
+        for link in data["resource_relationships"]
+        if data["resources"][link["related_resource_id"] - 1]["resource_type"]
+        == "resource_group"
+    }
+    first_compute = {
+        next(resource["id"] for resource in compute if resource["cloud_account_id"] == account["id"])
+        for account in data["cloud_accounts"]
+    }
+    for resource in data["resources"]:
+        daily_cents = rng.randrange(100, 2001)
+        for day in range(90):
+            cents = daily_cents * (8 if resource["id"] in first_compute and day == 70 else 1)
+            add(
+                "cost_records",
+                tenant_id=resource["tenant_id"],
+                resource_id=resource["id"],
+                cloud_account_id=resource["cloud_account_id"],
+                resource_group_id=groups.get(resource["id"]),
+                provider=resource["provider"],
+                date=(REFERENCE_TIME.date() - timedelta(days=89 - day)).isoformat(),
+                amount=f"{cents // 100}.{cents % 100:02d}",
+                currency="USD",
+                is_simulated=True,
+            )
     return data

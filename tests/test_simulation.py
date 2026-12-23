@@ -2,7 +2,7 @@ import json
 import os
 import subprocess
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -10,9 +10,11 @@ from sqlalchemy import create_engine, func, select, text
 
 from app.persistence.models import (
     ActivityEvent,
+    CostRecord,
     Incident,
     MetricSample,
     Resource,
+    ResourceRelationship,
     Tenant,
     User,
 )
@@ -115,6 +117,58 @@ def test_deallocation_scenario_has_correlated_evidence():
     )
 
 
+def test_generated_relationships_costs_and_idle_resources():
+    data = generate(42)
+    resources = {resource["id"]: resource for resource in data["resources"]}
+    links = data["resource_relationships"]
+    expected_types = {
+        "vm": {"managed_disk", "vnet", "resource_group", "subscription"},
+        "ec2": {"ebs", "vpc", "region"},
+    }
+    for resource in resources.values():
+        if resource["resource_type"] not in expected_types:
+            continue
+        related = [
+            resources[link["related_resource_id"]]
+            for link in links if link["resource_id"] == resource["id"]
+        ]
+        assert {item["resource_type"] for item in related} == expected_types[resource["resource_type"]]
+        assert all(
+            (item["tenant_id"], item["cloud_account_id"], item["region"])
+            == (resource["tenant_id"], resource["cloud_account_id"], resource["region"])
+            for item in related
+        )
+
+    costs = data["cost_records"]
+    assert len(costs) == 90 * len(resources)
+    costs_by_resource = defaultdict(list)
+    for row in costs:
+        costs_by_resource[row["resource_id"]].append(row)
+    for resource in resources.values():
+        rows = costs_by_resource[resource["id"]]
+        dates = {datetime.fromisoformat(row["date"]) for row in rows}
+        assert len(dates) == 90
+        assert max(dates) - min(dates) == timedelta(days=89)
+        assert all(
+            (row["tenant_id"], row["cloud_account_id"], row["provider"])
+            == (resource["tenant_id"], resource["cloud_account_id"], resource["provider"])
+            and row["currency"] == "USD" and row["is_simulated"]
+            for row in rows
+        )
+    assert {
+        row["tenant_id"] for row in costs
+        if float(row["amount"]) > 7 * float(costs_by_resource[row["resource_id"]][0]["amount"])
+    } == {1, 2}
+    idle_ids = {
+        resource_id for resource_id in resources
+        if len([
+            sample for sample in data["metric_samples"]
+            if sample["resource_id"] == resource_id and sample["value"] < 5
+        ]) >= 90
+    }
+    assert {resources[resource_id]["tenant_id"] for resource_id in idle_ids} == {1, 2}
+
+
 def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
     database_url = f"sqlite:///{tmp_path / 'simulation.db'}"
     env = {**os.environ, "DATABASE_URL": database_url}
@@ -152,6 +206,16 @@ def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
     with engine.begin() as connection:
         assert connection.scalar(select(func.count()).select_from(Tenant)) == 2
         assert connection.scalar(select(func.count()).select_from(Resource)) == 200
+        assert connection.scalar(select(func.count()).select_from(CostRecord)) == 18000
+        assert connection.scalar(select(func.count()).select_from(ResourceRelationship)) > 0
+        saved_costs = connection.execute(
+            select(CostRecord.__table__).order_by(CostRecord.id)
+        ).all()
+        saved_links = connection.execute(
+            select(ResourceRelationship.__table__).order_by(
+                ResourceRelationship.resource_id, ResourceRelationship.related_resource_id
+            )
+        ).all()
         assert connection.scalar(select(func.count()).select_from(Incident)) == 30
         assert (
             connection.scalar(select(func.count()).select_from(ActivityEvent)) == 1000
@@ -171,10 +235,19 @@ def test_cli_seeds_sqlite_and_reset_is_explicit(tmp_path):
     with engine.connect() as connection:
         assert connection.scalar(select(func.count()).select_from(User)) == 1
         assert connection.scalar(select(func.count()).select_from(Resource)) == 200
+        assert connection.scalar(select(func.count()).select_from(CostRecord)) == 18000
     result = run("--reset")
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
         assert connection.scalar(select(func.count()).select_from(User)) == 0
         assert connection.scalar(select(func.count()).select_from(Resource)) == 200
+        assert connection.execute(
+            select(CostRecord.__table__).order_by(CostRecord.id)
+        ).all() == saved_costs
+        assert connection.execute(
+            select(ResourceRelationship.__table__).order_by(
+                ResourceRelationship.resource_id, ResourceRelationship.related_resource_id
+            )
+        ).all() == saved_links
         assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
     engine.dispose()
