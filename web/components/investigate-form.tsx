@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { runInvestigation, type InvestigationResult } from "@/lib/incidents";
@@ -12,7 +12,7 @@ export function InvestigateForm({ incidentId, resourceId, defaultResourceId, onR
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [resultId, setResultId] = useState("");
+  const router = useRouter();
   return (
     <form className="space-y-3" onSubmit={async (event) => {
       event.preventDefault();
@@ -21,12 +21,11 @@ export function InvestigateForm({ incidentId, resourceId, defaultResourceId, onR
       const resource = resourceId || String(form.get("resource_id"));
       const when = String(form.get("when"));
       setError("");
-      setResultId("");
       setPending(true);
       try {
         const result = await runInvestigation(id, Number(resource), new Date(`${when}Z`).toISOString());
-        setResultId(id);
-        onResult?.(result);
+        if (onResult) onResult(result);
+        else router.push(`/incidents/${encodeURIComponent(id)}`);
       } catch (err) {
         setError(err instanceof ResourceApiError && [401, 403].includes(err.status) ? "Permission denied." : err instanceof Error ? err.message : "Investigation failed.");
       } finally {
@@ -38,7 +37,6 @@ export function InvestigateForm({ incidentId, resourceId, defaultResourceId, onR
       <label className="block">Investigation time (UTC)<Input name="when" type="datetime-local" required /></label>
       <Button type="submit" disabled={pending}>{pending ? "Investigating..." : "Investigate"}</Button>
       {error && <p role="alert">{error}</p>}
-      {resultId && !onResult && <p>Investigation complete. <Link className="underline" href={`/incidents/${encodeURIComponent(resultId)}`}>View incident</Link></p>}
     </form>
   );
 }

@@ -4,6 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ResourceDetail } from "./resource-detail";
 
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 const resource = {
   id: 1, name: "Server A", provider: "aws", cloud_account_id: 7,
   resource_type: "vm", region: "east", state: "running",
@@ -95,7 +98,7 @@ describe("resource detail", () => {
     expect(await screen.findByText("No related resources.")).toBeInTheDocument();
   });
 
-  it("runs an investigation for the resource and links to the incident", async () => {
+  it("runs an investigation for the resource and navigates to the incident", async () => {
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {
       if (url.endsWith("/me")) return Promise.resolve(ok({ role: "operator" }));
       if (url.endsWith("/investigate")) return Promise.resolve(ok({ synthetic: true }));
@@ -108,7 +111,7 @@ describe("resource detail", () => {
     await user.type(await screen.findByLabelText("Incident ID"), "5");
     fireEvent.change(screen.getByLabelText("Investigation time (UTC)"), { target: { value: "2026-01-01T12:00" } });
     await user.click(screen.getByRole("button", { name: "Investigate" }));
-    expect(await screen.findByRole("link", { name: "View incident" })).toHaveAttribute("href", "/incidents/5");
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/incidents/5"));
     const call = fetchMock.mock.calls.find(([url]) => url.endsWith("/investigate"));
     expect(call?.[0]).toContain("/incidents/5/investigate");
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ resource_id: 1, when: "2026-01-01T12:00:00.000Z" });

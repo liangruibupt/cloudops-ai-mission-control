@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { IncidentDetail } from "./incident-detail";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 const detail = {
   id: 1, severity: "high", status: "open", detected_at: "2026-01-01T12:00:00Z",
   summary: "VM deallocated", synthetic: true, resource_ids: [2],

@@ -74,7 +74,7 @@ export function IncidentDetail({ id }: { id: string }) {
           {!details ? <p>No investigation results available.</p> : details.missing_evidence.length === 0 ? <p>No missing evidence reported.</p> : <ul>{details.missing_evidence.map((item, index) => <li key={index}>{item}</li>)}</ul>}
         </section></Card>
         <Card><h2 className="text-lg font-semibold">Confidence: {result?.confidence || data.hypothesis_confidence || "Not available"}</h2>
-          <p>High: deallocation and caller, matching started and succeeded chain, metrics before and after, and no contradictions. Medium: deallocation and caller, succeeded chain, no contradictions, but not all high criteria. Low: all other cases. This is not a probability or confirmed root cause.</p>
+          <p>High: a deallocation and caller, a nonempty matching correlation ID with started and succeeded VM deallocation events, metrics strictly before and after the requested time, and no contradictions. Medium: a deallocation and caller, a matching succeeded VM deallocation event, and no contradictions, but not all high criteria. Low: all other cases. Contradictions include failed or canceled statuses, differing callers, or differing correlation IDs. This is not a probability or confirmed root cause.</p>
         </Card>
         <Card><h2 className="text-lg font-semibold">Remediation and next steps</h2>
           {data.recommended_remediation ? <p className="whitespace-pre-line">{data.recommended_remediation}</p> : <p>No remediation available.</p>}
