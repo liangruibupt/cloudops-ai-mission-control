@@ -2,15 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { investigationEventsUrl, type InvestigationEvent } from "@/lib/investigations";
+import { subscribeAuth } from "@/lib/auth";
+import { useAuth } from "./providers";
 
 export function NotificationCenter() {
   const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<InvestigationEvent[]>([]);
   const [disconnected, setDisconnected] = useState(false);
+  const { revision } = useAuth();
 
   useEffect(() => {
     if (typeof EventSource === "undefined") return;
     const source = new EventSource(investigationEventsUrl());
+    const unsubscribe = subscribeAuth(() => source.close());
     source.addEventListener("status", (event) => {
       try {
         const data = JSON.parse((event as MessageEvent).data) as InvestigationEvent;
@@ -26,8 +30,8 @@ export function NotificationCenter() {
     });
     source.onopen = () => setDisconnected(false);
     source.onerror = () => setDisconnected(true);
-    return () => source.close();
-  }, []);
+    return () => { unsubscribe(); source.close(); };
+  }, [revision]);
 
   return <div>
     <button type="button" aria-expanded={open} aria-controls="investigation-notifications" aria-label="Notifications" className="rounded border px-3 py-2 text-sm" onClick={() => setOpen(!open)}>

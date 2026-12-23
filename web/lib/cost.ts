@@ -1,3 +1,5 @@
+import { authFetch, authHeaders, checkSession } from "@/lib/auth";
+
 export type Amount = { currency: string; amount: string | number };
 type Simulated = { simulated: true; label: string };
 type Items<T> = Simulated & { items: T[] };
@@ -26,11 +28,11 @@ export class CostApiError extends Error {
 
 async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
   const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
-  const token = process.env.NODE_ENV === "development" ? process.env.NEXT_PUBLIC_DEV_TOKEN : undefined;
-  const response = await fetch(`${base}/api/v1/cost/${path}`, {
+  const response = await authFetch(`${base}/api/v1/cost/${path}`, {
     signal,
-    headers: token ? { Authorization: "Bearer " + token } : undefined,
+    headers: authHeaders(),
   });
+  checkSession(response);
   if (!response.ok) throw new CostApiError(response.status);
   return response.json() as Promise<T>;
 }

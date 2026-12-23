@@ -1,4 +1,5 @@
 import { ResourceApiError, type ResourceActivity } from "@/lib/resources";
+import { authFetch, authHeaders, checkSession } from "@/lib/auth";
 
 export type Incident = {
   id: number;
@@ -40,14 +41,14 @@ export type InvestigationResult = {
 
 async function request<T>(path: string, subject: string, options: RequestInit = {}): Promise<T> {
   const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
-  const token = process.env.NODE_ENV === "development" ? process.env.NEXT_PUBLIC_DEV_TOKEN : undefined;
-  const response = await fetch(`${base}/api/v1${path}`, {
+  const response = await authFetch(`${base}/api/v1${path}`, {
     ...options,
     headers: {
-      ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...authHeaders(),
       ...(options.body ? { "Content-Type": "application/json" } : {}),
     },
   });
+  checkSession(response);
   if (!response.ok) throw new ResourceApiError(response.status, subject);
   return response.json() as Promise<T>;
 }
@@ -119,12 +120,5 @@ export function incidentFilterParams(filters: IncidentFilters): URLSearchParams 
 }
 
 export async function fetchIncidents(filters: IncidentFilters, signal?: AbortSignal): Promise<IncidentPage> {
-  const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
-  const token = process.env.NODE_ENV === "development" ? process.env.NEXT_PUBLIC_DEV_TOKEN : undefined;
-  const response = await fetch(`${base}/api/v1/incidents?${incidentFilterParams(filters)}`, {
-    signal,
-    headers: token ? { Authorization: "Bearer " + token } : undefined,
-  });
-  if (!response.ok) throw new ResourceApiError(response.status, "incidents");
-  return response.json() as Promise<IncidentPage>;
+  return request(`/incidents?${incidentFilterParams(filters)}`, "incidents", { signal });
 }

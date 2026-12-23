@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { GlobalSearch } from "./global-search";
 import { InvestigationPanel } from "./investigation-panel";
 import { NotificationCenter } from "./notification-center";
+import { clearToken, setToken, tokenExpiry } from "@/lib/auth";
+import { useAuth } from "./providers";
 
 const navigation = [
   ["Dashboard", "/"],
@@ -18,10 +20,14 @@ const navigation = [
   ["Settings", "/settings"],
 ] as const;
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, demoAuth = false }: { children: React.ReactNode; demoAuth?: boolean }) {
   const [dark, setDark] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [tokenInput, setTokenInput] = useState("");
+  const [persist, setPersist] = useState(false);
+  const { token } = useAuth();
+  const expiry = token ? tokenExpiry(token) : null;
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -77,6 +83,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="min-w-0 flex-1">
         <header className="shell-header flex flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-6 py-4">
           <span className="font-semibold">CloudOps AI Mission Control</span>
+          {demoAuth && <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
+            event.preventDefault();
+            setToken(tokenInput, persist);
+            setTokenInput("");
+          }}>
+            <label>Demo token <input type="password" autoComplete="off" className="rounded border px-2 py-1" value={tokenInput} onChange={(event) => setTokenInput(event.target.value)} /></label>
+            <label><input type="checkbox" checked={persist} onChange={(event) => setPersist(event.target.checked)} /> Keep for this tab</label>
+            <button type="submit" className="rounded border px-2 py-1" disabled={!tokenInput.trim()}>Set token</button>
+            {token && <button type="button" className="rounded border px-2 py-1" onClick={clearToken}>Clear token</button>}
+            {token && <span>Session active{expiry !== null && ` until ${new Date(expiry).toLocaleString()}`}</span>}
+          </form>}
           <GlobalSearch />
           <NotificationCenter />
           <button type="button" aria-expanded={chatOpen} aria-controls="ai-investigation-panel" onClick={() => setChatOpen(!chatOpen)} className="rounded border px-3 py-2 text-sm">

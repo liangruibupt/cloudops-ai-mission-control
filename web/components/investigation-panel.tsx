@@ -7,6 +7,8 @@ import { Card } from "@/components/ui/card";
 import { fetchRole } from "@/lib/incidents";
 import { cancelInvestigation, getInvestigation, investigationEventsUrl, isTerminal, listInvestigations, startInvestigation, type Citation, type InvestigationDetail } from "@/lib/investigations";
 import { ResourceApiError } from "@/lib/resources";
+import { subscribeAuth } from "@/lib/auth";
+import { useAuth } from "./providers";
 
 function message(error: Error) {
   return error instanceof ResourceApiError && [401, 403].includes(error.status) ? "Permission denied." : error.message;
@@ -21,6 +23,7 @@ function Citations({ item, investigation, prefix }: { item: Citation; investigat
 
 export function InvestigationPanel({ incidentId }: { incidentId?: number }) {
   const prefix = useId();
+  const { revision } = useAuth();
   const client = useQueryClient();
   const [selected, setSelected] = useState<number | null>(null);
   const [question, setQuestion] = useState("");
@@ -42,6 +45,7 @@ export function InvestigationPanel({ incidentId }: { incidentId?: number }) {
     if (selected === null || (status && isTerminal(status))) return;
     if (typeof EventSource === "undefined") return;
     const source = new EventSource(investigationEventsUrl(selected));
+    const unsubscribe = subscribeAuth(() => source.close());
     const refresh = () => {
       setStreamError(false);
       void client.invalidateQueries({ queryKey: ["investigation", selected] });
@@ -51,8 +55,8 @@ export function InvestigationPanel({ incidentId }: { incidentId?: number }) {
     source.addEventListener("step", refresh);
     source.addEventListener("terminal", () => { refresh(); source.close(); });
     source.onerror = () => setStreamError(true);
-    return () => source.close();
-  }, [selected, status, client]);
+    return () => { unsubscribe(); source.close(); };
+  }, [selected, status, client, revision]);
 
   const writable = role.data?.role === "operator" || role.data?.role === "admin";
   const entries = history.data?.filter((item) => incidentId === undefined || item.incident_id === incidentId);
