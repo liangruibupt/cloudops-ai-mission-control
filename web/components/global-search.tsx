@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { fetchResources } from "@/lib/resources";
@@ -81,15 +80,17 @@ export function GlobalSearch() {
           {ready && !isFetching && !isError && items.length === 0 && <p role="status">No resources found.</p>}
           <ul id="global-search-results" role="listbox" aria-label="Resource results">
             {items.map((item, index) => (
-              <li key={item.id} id={`search-result-${index}`} role="option" aria-selected={index === active}>
-                <Link
-                  href={`/resources/${encodeURIComponent(item.id)}`}
-                  onClick={() => setOpen(false)}
-                  onMouseMove={() => setActive(index)}
-                  className={`block rounded px-2 py-2 ${index === active ? "bg-blue-700 text-white" : ""}`}
-                >
-                  {item.name || `Resource ${item.id}`}
-                </Link>
+              <li
+                key={item.id}
+                id={`search-result-${index}`}
+                role="option"
+                aria-selected={index === active}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => { setOpen(false); router.push(`/resources/${encodeURIComponent(item.id)}`); }}
+                onMouseMove={() => setActive(index)}
+                className={`cursor-pointer rounded px-2 py-2 ${index === active ? "bg-blue-700 text-white" : ""}`}
+              >
+                {item.name || `Resource ${item.id}`}
               </li>
             ))}
           </ul>

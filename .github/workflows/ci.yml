@@ -20,7 +20,13 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - run: ruff check .
-      - run: pytest -q
+      - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=80 --cov-report=xml:coverage.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: backend-coverage
+          path: coverage.xml
+          if-no-files-found: ignore
 
   web:
     runs-on: ubuntu-latest

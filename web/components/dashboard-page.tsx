@@ -78,7 +78,7 @@ export function DashboardPage() {
           <h2 className="text-lg font-semibold">Resources by provider</h2>
           <Link className="underline" href={explorerHref(filters)}>View matching resources</Link>
           {distribution.length === 0 ? <p className="mt-3">No resources found.</p> : <>
-            <div className="mt-3 h-64" aria-label="Provider distribution chart">
+            <div className="mt-3 h-64" role="img" aria-label="Provider distribution chart; values listed below">
               <ResponsiveContainer width="100%" height="100%"><BarChart data={distribution}>
                 <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="provider" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="count" fill="#2563eb" />
               </BarChart></ResponsiveContainer>
@@ -94,11 +94,23 @@ export function DashboardPage() {
       {series.isPending ? <p role="status">Loading time series...</p> : series.isError ? <QueryError error={series.error} retry={() => series.refetch()} /> : metrics.length === 0 ? <p>No metric data for this time range.</p> :
         metrics.map((metric) => <div key={metric} className="mt-4">
           <h3 className="font-medium">{metric}</h3>
-          <div className="h-64" aria-label={`${metric} time series chart`}>
+          <div className="h-64" role="img" aria-label={`${metric} time series chart; values in the table below`}>
             <ResponsiveContainer width="100%" height="100%"><LineChart data={series.data.points.filter((point) => point.metric_name === metric)}>
               <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="timestamp" /><YAxis /><Tooltip /><Line type="monotone" dataKey="average" stroke="#2563eb" />
             </LineChart></ResponsiveContainer>
           </div>
+          <details>
+            <summary>View {metric} data</summary>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <caption className="sr-only">{metric} time series data</caption>
+                <thead><tr><th scope="col">Time</th><th scope="col">Average</th><th scope="col">Samples</th></tr></thead>
+                <tbody>{series.data.points.filter((point) => point.metric_name === metric).map((point, index) =>
+                  <tr key={`${point.timestamp}-${index}`}><td>{point.timestamp}</td><td>{point.average}</td><td>{point.sample_count}</td></tr>,
+                )}</tbody>
+              </table>
+            </div>
+          </details>
         </div>)}
     </Card>
   </section>;
