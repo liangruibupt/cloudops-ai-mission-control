@@ -10,7 +10,14 @@ from app.auth.dev import mint_dev_token
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.persistence.base import Base
-from app.persistence.models import CloudAccount, Resource, Role, Tenant, User
+from app.persistence.models import (
+    CloudAccount,
+    Resource,
+    ResourceRelationship,
+    Role,
+    Tenant,
+    User,
+)
 from app.persistence.session import get_session
 from app.simulation import generate
 
@@ -37,6 +44,15 @@ def inventory():
         session.add_all(
             User(id=tenant_id, tenant_id=tenant_id, role=Role.viewer)
             for tenant_id in (1, 2)
+        )
+        session.add_all(
+            [User(id=3, tenant_id=1, role=Role.operator), User(id=4, tenant_id=1, role=Role.admin)]
+        )
+        session.add_all(ResourceRelationship(**row) for row in data["resource_relationships"])
+        session.add(
+            ResourceRelationship(
+                tenant_id=1, resource_id=1, related_resource_id=101, relationship_type="member"
+            )
         )
         session.commit()
 
@@ -137,6 +153,32 @@ def test_detail_auth_and_tenant_isolation(inventory):
         }
         assert client.get(f"/api/v1/resources/{other_id}", headers=auth).status_code == 404
         assert client.get("/api/v1/resources/9999", headers=auth).status_code == 404
+
+
+@pytest.mark.parametrize("user_id", [1, 3, 4])
+@pytest.mark.parametrize(
+    ("resource_id", "types"),
+    [(1, {"managed_disk", "vnet", "resource_group", "subscription"}),
+     (51, {"ebs", "vpc", "region"})],
+)
+def test_relationships_are_scoped_and_available_to_all_roles(inventory, user_id, resource_id, types):
+    client, settings, data = inventory
+    response = client.get(
+        f"/api/v1/resources/{resource_id}/relationships", headers=headers(settings, user_id)
+    )
+    assert response.status_code == 200
+    relationships = response.json()
+    assert {item["resource"]["resource_type"] for item in relationships} == types
+    assert {item["resource"]["id"] for item in relationships} == {
+        row["related_resource_id"]
+        for row in data["resource_relationships"]
+        if row["resource_id"] == resource_id
+    }
+    assert {item["relationship_type"] for item in relationships} == {"attached", "member"}
+    assert client.get("/api/v1/resources/101/relationships", headers=headers(settings, user_id)).status_code == 404
+    assert client.get("/api/v1/resources/9999/relationships", headers=headers(settings, user_id)).status_code == 404
+    assert client.get("/api/v1/resources/2/relationships", headers=headers(settings, user_id)).json() == []
+    assert client.get(f"/api/v1/resources/{resource_id}/relationships").status_code == 401
 
 
 @pytest.mark.parametrize(

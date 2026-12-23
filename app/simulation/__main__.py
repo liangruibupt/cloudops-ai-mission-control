@@ -1,5 +1,6 @@
 import argparse
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from alembic import command
@@ -10,10 +11,12 @@ from app.persistence.base import Base
 from app.persistence.models import (
     ActivityEvent,
     CloudAccount,
+    CostRecord,
     Incident,
     IncidentResource,
     MetricSample,
     Resource,
+    ResourceRelationship,
     Tenant,
     User,
 )
@@ -24,6 +27,8 @@ MODELS = (
     Tenant,
     CloudAccount,
     Resource,
+    ResourceRelationship,
+    CostRecord,
     ActivityEvent,
     MetricSample,
     Incident,
@@ -57,6 +62,10 @@ def seed_database(seed: int, reset: bool = False, if_empty: bool = False) -> boo
                 {
                     key: datetime.fromisoformat(value)
                     if key in TIME_FIELDS and value
+                    else date.fromisoformat(value)
+                    if key == "date"
+                    else Decimal(value)
+                    if key == "amount"
                     else value
                     for key, value in row.items()
                 }

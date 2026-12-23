@@ -29,3 +29,8 @@ class ResourcePage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class ResourceRelationshipResponse(BaseModel):
+    relationship_type: str
+    resource: ResourceResponse
