@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy import select, update
 from sqlalchemy.exc import OperationalError
 from test_investigations_api import create, headers
@@ -74,15 +75,40 @@ def test_partial_tool_failure_is_reported_even_if_provider_omits_it(setup, monke
     def fail(context, args):
         raise RuntimeError("private details")
 
-    tool = TOOLS["get_resource_details"]
+    tool = TOOLS["query_activity_logs"]
     monkeypatch.setitem(TOOLS, tool.name, replace(tool, handler=fail))
-    monkeypatch.setattr(worker, "get_ai_provider", lambda _: scripted())
+    provider = MockAIProvider([
+        AIResponse(tool_calls=[
+            ToolCall("1", "query_activity_logs", {"resource_id": 1}),
+            ToolCall("2", "get_resource_details", {"resource_id": 1}),
+        ]),
+        AIResponse(text=json.dumps({
+            "observations": [{"text": "Found VM", "evidence_ids": ["resource:1"]}],
+        })),
+    ])
+    monkeypatch.setattr(worker, "get_ai_provider", lambda _: provider)
     item = create(client, settings).json()
     worker.run_investigation_task(item["id"])
     detail = client.get(f"/api/investigations/{item['id']}", headers=headers(settings)).json()
     assert detail["status"] == "completed"
-    assert any("get_resource_details" in x for x in detail["result"]["missing_evidence"])
+    assert any("query_activity_logs" in x for x in detail["result"]["missing_evidence"])
+    assert detail["result"]["observations"][0]["evidence_ids"] == ["resource:1"]
     assert "private details" not in json.dumps(detail)
+
+
+def test_worker_soft_timeout_during_tool_execution(setup, monkeypatch):
+    client, settings, _, _ = setup
+
+    def timeout(context, args):
+        raise SoftTimeLimitExceeded()
+
+    tool = TOOLS["get_resource_details"]
+    monkeypatch.setitem(TOOLS, tool.name, replace(tool, handler=timeout))
+    monkeypatch.setattr(worker, "get_ai_provider", lambda _: scripted())
+    item = create(client, settings).json()
+    worker.run_investigation_task(item["id"])
+    detail = client.get(f"/api/investigations/{item['id']}", headers=headers(settings)).json()
+    assert detail["status"] == "timed_out" and detail["error"]
 
 
 def test_database_interruption_retries_step_commit(setup, monkeypatch):

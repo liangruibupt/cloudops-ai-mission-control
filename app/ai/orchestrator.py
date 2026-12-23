@@ -9,6 +9,7 @@ from typing import Annotated
 
 import httpx
 from azure.core.exceptions import HttpResponseError
+from celery.exceptions import SoftTimeLimitExceeded
 from pydantic import Field
 from sqlalchemy.exc import DBAPIError
 
@@ -284,6 +285,8 @@ def run_investigation(
                         data = {"error": {"code": "tool_failure",
                                           "message": "Tool execution failed."}}
                         break
+                except SoftTimeLimitExceeded:
+                    raise
                 except Exception:  # noqa: BLE001 - tool failures must not abort the investigation
                     data = {"error": {"code": "tool_failure", "message": "Tool execution failed."}}
                     break
