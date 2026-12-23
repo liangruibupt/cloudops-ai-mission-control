@@ -6,7 +6,7 @@ Prerequisites: Docker Engine and Docker Compose. No cloud credentials are needed
 
 ```bash
 cp .env.example .env
-# Edit .env and change POSTGRES_PASSWORD to a URL-safe local development password.
+# Add POSTGRES_PASSWORD with a unique URL-safe local development password to .env.
 docker compose up --build
 ```
 
@@ -18,6 +18,9 @@ Set `POSTGRES_PASSWORD` before the database volume is created. Changing it later
 does not update an existing volume.
 The API migrates the database and seeds it only when it is empty, so restarting
 preserves existing data.
+The settings template documents application environment variables; Compose
+passes only the variables explicitly listed in `compose.yaml` to containers.
+See [deployment](docs/deployment.md) for the topology and configuration limits.
 
 `NEXT_PUBLIC_API_BASE_URL` is embedded in the web build; rebuild the web image
 after changing it. The web app's optional `NEXT_PUBLIC_DEV_TOKEN` is sent only in Next.js
@@ -138,10 +141,11 @@ metrics accept `metric_name`. Responses contain `items`, `total`, `page`, and
 tenant-scoped functions in `app.cloud.queries` expose the same queries to services.
 
 `app.ai.get_ai_provider(settings)` defaults to the deterministic mock. Set
-`AI_PROVIDER` to `anthropic` or `foundry` to select a configuration-only stub.
-Anthropic requires `ANTHROPIC_API_KEY`; Foundry requires `FOUNDRY_ENDPOINT`,
-`FOUNDRY_API_KEY`, and `FOUNDRY_DEPLOYMENT`. Configured stubs do not make network
-calls and raise `NotImplementedError` until a real integration is added.
+`AI_PROVIDER` to `anthropic` or `foundry` to select an HTTP provider.
+Anthropic requires `ANTHROPIC_API_KEY`; Foundry requires `FOUNDRY_ENDPOINT` and
+`FOUNDRY_DEPLOYMENT` and uses Azure credentials, with optional
+`FOUNDRY_API_KEY` fallback. See [deployment](docs/deployment.md) for keyless
+Foundry configuration.
 
 ## Agent tools
 
