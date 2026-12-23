@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     app_env: str | None = None
     dev_auth_secret: str | None = None
     auth_mode: Literal["dev", "entra"] = "dev"
+    demo_seed_users: bool = False
+    cors_allowed_origins: list[str] = Field(default_factory=list)
     entra_issuer: str | None = None
     entra_audience: str | None = None
     entra_jwks_url: str | None = None
@@ -33,6 +35,13 @@ class Settings(BaseSettings):
     cloud_provider: Literal["simulation", "azure", "aws"] = "simulation"
     azure_subscription_id: str | None = None
     aws_region: str | None = None
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def no_wildcard_origins(cls, value: list[str]) -> list[str]:
+        if any("*" in origin for origin in value):
+            raise ValueError("CORS origins must not contain wildcards")
+        return value
 
     @field_validator("entra_tenant_map")
     @classmethod

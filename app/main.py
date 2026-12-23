@@ -1,6 +1,7 @@
 from importlib import metadata
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.audit import router as audit_router
 from app.api.dashboard import router as dashboard_router
@@ -21,6 +22,12 @@ def create_app() -> FastAPI:
         raise RuntimeError("Development authentication is not allowed in production")
     app = FastAPI()
     app.add_middleware(RedactResponses)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_allowed_origins,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
     app.include_router(audit_router)
     app.include_router(router)
     app.include_router(dashboard_router)
