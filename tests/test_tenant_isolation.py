@@ -24,7 +24,9 @@ from app.persistence.models import (
     AuditLog,
     AutomationExecution,
     CloudAccount,
+    EvidenceItem,
     Incident,
+    IncidentEvent,
     IncidentResource,
     Investigation,
     InvestigationNote,
@@ -217,6 +219,9 @@ def test_foreign_mutations_are_not_found_and_have_no_effect(tenants, method, pat
     with factory() as session:
         assert session.get(Incident, 2).status == "open"
         assert session.scalar(select(func.count()).select_from(InvestigationNote)) == 0
+        assert session.scalar(select(func.count()).select_from(EvidenceItem)) == 0
+        assert session.scalar(select(func.count()).select_from(IncidentEvent)) == 0
+        assert session.scalar(select(func.count()).select_from(Investigation)) == 2
         investigation = session.get(Investigation, 2)
         assert investigation.status == "queued" and not investigation.cancel_requested
         approval = session.get(ApprovalRequest, 2)
