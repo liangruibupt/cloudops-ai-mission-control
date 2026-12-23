@@ -41,12 +41,11 @@ edges in an undirected graph, and each connected component is one group.
 Consequently, a chain of qualifying pairs can connect two events whose direct
 pair score is below threshold or whose timestamps are more than 10 minutes
 apart. Input events are ordered by normalized UTC timestamp, then event ID,
-then a canonical JSON representation of all mapping fields or declared
-ActivityEvent columns. Mapping inputs should use string keys and
-JSON-compatible values. ORM relationship attributes are excluded. Naive
-timestamps are treated as UTC. Mapping inputs must use string keys and JSON
-values; fields deeper than 256 levels are rejected. Groups follow that same
-ordering, so ties do not depend on input order.
+then tenant ID, then a canonical JSON representation of all mapping fields or
+declared ActivityEvent columns. Mapping inputs must use string keys and
+JSON-compatible values; fields deeper than 256 levels are rejected.
+ORM relationship attributes are excluded. Naive timestamps are treated as
+UTC. Groups follow that same ordering, so ties do not depend on input order.
 
 Each `CorrelationGroup` exposes:
 

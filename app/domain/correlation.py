@@ -121,7 +121,7 @@ def correlate_events(
 def _score_pair(
     left: object,
     right: object,
-    related_pairs: set[tuple[str, str]],
+    related_pairs: set[tuple[str | None, str, str]],
     left_tenant: str,
     right_tenant: str,
     left_timestamp: datetime,
