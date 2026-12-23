@@ -1,7 +1,18 @@
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from enum import Enum
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, String
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Numeric,
+    String,
+    true,
+)
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -82,6 +93,32 @@ class Resource(Base):
     activity_events: Mapped[list["ActivityEvent"]] = relationship(back_populates="resource")
     metric_samples: Mapped[list["MetricSample"]] = relationship(back_populates="resource")
     incident_links: Mapped[list["IncidentResource"]] = relationship(back_populates="resource")
+
+
+class ResourceRelationship(Base):
+    __tablename__ = "resource_relationships"
+
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    resource_id: Mapped[int] = mapped_column(ForeignKey("resources.id"), primary_key=True)
+    related_resource_id: Mapped[int] = mapped_column(
+        ForeignKey("resources.id"), primary_key=True
+    )
+    relationship_type: Mapped[str] = mapped_column(String(255))
+
+
+class CostRecord(Base):
+    __tablename__ = "cost_records"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    resource_id: Mapped[int | None] = mapped_column(ForeignKey("resources.id"))
+    cloud_account_id: Mapped[int] = mapped_column(ForeignKey("cloud_accounts.id"))
+    resource_group_id: Mapped[int | None] = mapped_column(ForeignKey("resources.id"))
+    provider: Mapped[Provider] = mapped_column(enum_type(Provider))
+    date: Mapped[date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    is_simulated: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
 
 
 class ActivityEvent(Base):
