@@ -53,3 +53,20 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+Run the full-stack browser tests with Python 3.12, Node.js 24 and the backend
+dependencies installed:
+
+```sh
+pip install -e "..[dev]"
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+The test server migrates and seeds a temporary SQLite database, starts the
+development frontend and API on ports 31742 and 31743, and uses development
+authentication, the mock AI provider and simulated cloud operations. Celery
+tasks run eagerly in the test server, so no external services or credentials
+are required. The HTML report is written to `playwright-report/` and failed
+tests retain traces in `test-results/`.

@@ -2,10 +2,13 @@ import json
 import os
 import secrets
 import shutil
+import signal
 import subprocess
+import sys
 from pathlib import Path
 
 state = Path(os.environ["CLOUDOPS_E2E_DIR"])
+state.mkdir(mode=0o700)
 os.environ.update(
     DATABASE_URL=f"sqlite:///{state / 'e2e.db'}",
     APP_ENV="dev",
@@ -54,6 +57,7 @@ web_env = {
 }
 web = subprocess.Popen(["npm", "run", "dev", "--", "--hostname", "127.0.0.1",
                         "--port", "31742"], env=web_env)
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 try:
     uvicorn.run(app, host="127.0.0.1", port=31743, access_log=False)
 finally:

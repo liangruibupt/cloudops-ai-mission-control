@@ -1,9 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
-import { mkdtempSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-process.env.CLOUDOPS_E2E_DIR ||= mkdtempSync(join(tmpdir(), "cloudops-e2e-"));
+process.env.CLOUDOPS_E2E_DIR ||= join(tmpdir(), `cloudops-e2e-${randomUUID()}`);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -20,5 +20,6 @@ export default defineConfig({
     url: "http://127.0.0.1:31742",
     timeout: 180_000,
     reuseExistingServer: false,
+    gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
   },
 });
