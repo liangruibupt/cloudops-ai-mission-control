@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
@@ -17,6 +18,7 @@ class Settings(BaseSettings):
     agent_max_seconds: float = 60.0
     agent_max_tool_calls: int = 12
     agent_max_tokens: int = 20000
+    investigation_sse_poll_interval: float = Field(default=1.0, gt=0)
 
 
 @lru_cache
