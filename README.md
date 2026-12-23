@@ -57,6 +57,23 @@ The seed includes 90 days of simulated costs with spikes and idle compute metric
 as a list of `{relationship_type, resource}` objects; all authenticated roles can
 read it.
 
+## Investigation events
+
+`GET /api/investigations/{id}/events` streams SSE `status`, `step`, and `terminal`
+events, closing after the terminal event. Step events contain sequence, kind, and
+tool name only; their SSE IDs are step sequence numbers. Reconnect with the
+`Last-Event-ID` header to receive later steps; status and terminal snapshots are
+sent again. `GET /api/investigations/events` streams tenant-wide `status` snapshots,
+including completed and failed investigations. It remains open and sends current
+states on connection; it does not provide durable event history. Both streams
+send heartbeat comments and poll at `INVESTIGATION_SSE_POLL_INTERVAL` seconds
+(default 1). Polling can coalesce intermediate status or progress changes.
+
+Pass the existing development credential using the `Authorization` header. Native browser
+`EventSource` clients may instead pass the same token as `?token=...` on these
+two endpoints only. URLs can be recorded in access logs and browser history, so
+use short-lived dev tokens, HTTPS, and avoid logging query strings.
+
 ## Provider interfaces
 
 `app.cloud.get_cloud_adapter(provider, session, tenant_id)` returns a database-backed
