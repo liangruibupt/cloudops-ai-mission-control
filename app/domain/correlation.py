@@ -1,6 +1,6 @@
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 from datetime import UTC, datetime, timedelta
 
 CORRELATION_ID_WEIGHT = 100
@@ -38,23 +38,32 @@ def correlate_events(
         return []
 
     related_pairs = _relationship_pairs(resource_relationships)
+    timestamps = [_timestamp(_value(event, "timestamp")) for event in ordered_events]
     adjacency = [set() for _ in ordered_events]
     pair_scores = []
 
     for left_index, left in enumerate(ordered_events):
         for right_index in range(left_index + 1, len(ordered_events)):
             right = ordered_events[right_index]
-            breakdown = _score_pair(left, right, related_pairs)
+            breakdown = _score_pair(
+                left,
+                right,
+                related_pairs,
+                timestamps[left_index],
+                timestamps[right_index],
+            )
             score = sum(breakdown.values())
             if score >= GROUP_JOIN_THRESHOLD:
                 adjacency[left_index].add(right_index)
                 adjacency[right_index].add(left_index)
                 pair_scores.append((left_index, right_index, score, breakdown))
 
-    groups = []
+    member_groups = []
+    component_for = [-1] * len(ordered_events)
     unseen = set(range(len(ordered_events)))
-    while unseen:
-        first = min(unseen)
+    for first in range(len(ordered_events)):
+        if first not in unseen:
+            continue
         members = {first}
         pending = [first]
         unseen.remove(first)
@@ -66,30 +75,47 @@ def correlate_events(
                     members.add(neighbor)
                     pending.append(neighbor)
 
-        breakdown: dict[str, int] = {}
-        reasons = set()
-        score = 0
-        for left_index, right_index, pair_score, pair_breakdown in pair_scores:
-            if left_index in members and right_index in members:
-                score += pair_score
-                for signal, weight in pair_breakdown.items():
-                    breakdown[signal] = breakdown.get(signal, 0) + weight
-                    reasons.add(SIGNAL_REASONS[signal])
+        group_index = len(member_groups)
+        member_groups.append(tuple(ordered_events[index] for index in sorted(members)))
+        for index in members:
+            component_for[index] = group_index
 
-        groups.append(
-            CorrelationGroup(
-                events=tuple(ordered_events[index] for index in sorted(members)),
-                score=score,
-                score_breakdown=breakdown,
-                reasons=tuple(sorted(reasons)),
-            )
+    scores = [0] * len(member_groups)
+    breakdowns: list[dict[str, int]] = [{} for _ in member_groups]
+    reasons_by_group: list[set[str]] = [set() for _ in member_groups]
+    for left_index, _, pair_score, pair_breakdown in pair_scores:
+        group_index = component_for[left_index]
+        scores[group_index] += pair_score
+        for signal, weight in pair_breakdown.items():
+            breakdown = breakdowns[group_index]
+            breakdown[signal] = breakdown.get(signal, 0) + weight
+            reasons_by_group[group_index].add(SIGNAL_REASONS[signal])
+
+    return [
+        CorrelationGroup(
+            events=members,
+            score=score,
+            score_breakdown=breakdown,
+            reasons=tuple(sorted(reasons)),
         )
-    return groups
+        for members, score, breakdown, reasons in zip(
+            member_groups, scores, breakdowns, reasons_by_group, strict=True
+        )
+    ]
 
 
 def _score_pair(
-    left: object, right: object, related_pairs: set[tuple[str, str]]
+    left: object,
+    right: object,
+    related_pairs: set[tuple[str, str]],
+    left_timestamp: datetime,
+    right_timestamp: datetime,
 ) -> dict[str, int]:
+    left_tenant = _identifier(_value(left, "tenant_id"))
+    right_tenant = _identifier(_value(right, "tenant_id"))
+    if left_tenant != right_tenant and (left_tenant or right_tenant):
+        return {}
+
     breakdown = {}
     left_correlation = _text(_value(left, "correlation_id"))
     right_correlation = _text(_value(right, "correlation_id"))
@@ -101,7 +127,7 @@ def _score_pair(
     if left_resource and right_resource and (left_resource, right_resource) in related_pairs:
         breakdown["resource_relationship"] = RESOURCE_RELATIONSHIP_WEIGHT
 
-    if abs(_timestamp(_value(left, "timestamp")) - _timestamp(_value(right, "timestamp"))) <= TIME_WINDOW:
+    if abs(left_timestamp - right_timestamp) <= TIME_WINDOW:
         breakdown["time_proximity"] = TIME_PROXIMITY_WEIGHT
 
     left_operation = _text(_value(left, "operation")).casefold()
@@ -154,7 +180,7 @@ def _value(record: object, name: str) -> object:
 
 
 def _identifier(value: object) -> str:
-    return "" if value is None else str(value)
+    return "" if value is None else str(value).strip()
 
 
 def _text(value: object) -> str:
@@ -178,18 +204,36 @@ def _event_sort_key(event: object) -> tuple:
         id_key = (2, "")
     else:
         id_key = (1, str(event_id))
-    stable_fields = {
-        name: _value(event, name)
-        for name in (
-            "tenant_id",
-            "resource_id",
-            "correlation_id",
-            "caller",
-            "operation",
-            "payload",
-        )
-    }
-    stable_fields["id"] = event_id
-    stable_fields["timestamp"] = timestamp
-    canonical_fields = json.dumps(stable_fields, sort_keys=True, default=str)
+    canonical_fields = json.dumps(_canonical_value(event), sort_keys=True, default=str)
     return timestamp, id_key, canonical_fields
+
+
+def _canonical_value(value: object) -> object:
+    if isinstance(value, Mapping):
+        entries = [
+            (_canonical_value(key), _canonical_value(item))
+            for key, item in value.items()
+        ]
+        entries.sort(key=lambda pair: json.dumps(pair[0], sort_keys=True, default=str))
+        return {"mapping": entries}
+    if isinstance(value, (list, tuple)):
+        return [_canonical_value(item) for item in value]
+    if isinstance(value, (set, frozenset)):
+        items = [_canonical_value(item) for item in value]
+        return sorted(items, key=lambda item: json.dumps(item, sort_keys=True, default=str))
+    if isinstance(value, datetime):
+        return _timestamp(value).isoformat()
+    if is_dataclass(value) and not isinstance(value, type):
+        return {
+            field.name: _canonical_value(getattr(value, field.name))
+            for field in fields(value)
+        }
+    if hasattr(value, "__dict__"):
+        return {
+            name: _canonical_value(item)
+            for name, item in vars(value).items()
+            if not name.startswith("_")
+        }
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)

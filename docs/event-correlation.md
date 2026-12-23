@@ -5,6 +5,9 @@ pure, deterministic grouping function. It accepts ActivityEvent-like objects or
 mappings and a resource adjacency map (`resource_id -> related resource IDs`)
 or an iterable of `ResourceRelationship`-like records. It does not access the
 database. Resource relationships are treated as undirected.
+Events whose tenant IDs differ, or where only one event has a tenant ID, are
+never paired. Tenant IDs should be provided when the input may contain events
+from multiple tenants.
 
 ## Pair scoring
 
@@ -25,7 +28,8 @@ implementation. The time limit is `TIME_WINDOW` and the inclusive pair join
 threshold is `GROUP_JOIN_THRESHOLD` (30). Thus either a shared correlation ID,
 a resource link, or time proximity independently joins a pair; operation and
 caller identity contribute supporting evidence but do not independently meet
-the threshold.
+the threshold. Matching resource IDs alone do not add a resource-relationship
+signal; the supplied map must contain a relationship (including a self-link).
 
 ## Grouping and output
 
@@ -34,9 +38,10 @@ edges in an undirected graph, and each connected component is one group.
 Consequently, a chain of qualifying pairs can connect two events whose direct
 pair score is below threshold or whose timestamps are more than 10 minutes
 apart. Input events are ordered by normalized UTC timestamp, then event ID,
-then a canonical representation of the remaining event fields. Naive
-timestamps are treated as UTC. Groups follow that same ordering, so ties do
-not depend on input order.
+then a canonical representation of all public event fields. Mapping keys are
+canonicalized independently of type, and all mapping/object fields participate
+in the tie-break. Naive timestamps are treated as UTC. Groups follow that same
+ordering, so ties do not depend on input order.
 
 Each `CorrelationGroup` exposes:
 
