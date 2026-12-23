@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -84,7 +85,7 @@ export function IncidentsPage() {
               ))}<TableHead scope="col">Summary</TableHead><TableHead scope="col">Source</TableHead></tr></thead>
               <tbody>{data.items.map((incident) => (
                 <tr key={incident.id}>
-                  <TableCell>{incident.id}</TableCell>
+                  <TableCell><Link className="underline" href={`/incidents/${incident.id}`}>{incident.id}</Link></TableCell>
                   <TableCell><span className={`rounded-full px-2 py-1 text-xs font-medium ${badgeClass(incident.severity, "severity")}`}>{incident.severity}</span></TableCell>
                   <TableCell><span className={`rounded-full px-2 py-1 text-xs font-medium ${badgeClass(incident.status, "status")}`}>{incident.status}</span></TableCell>
                   <TableCell>{incident.detected_at}</TableCell><TableCell>{incident.summary}</TableCell>

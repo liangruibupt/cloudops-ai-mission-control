@@ -1,4 +1,4 @@
-import { ResourceApiError } from "@/lib/resources";
+import { ResourceApiError, type ResourceActivity } from "@/lib/resources";
 
 export type Incident = {
   id: number;
@@ -15,6 +15,68 @@ export type IncidentPage = {
   page: number;
   page_size: number;
 };
+
+export type TimelineEntry = { timestamp: string; kind: string; source_id: number; description: string };
+export type IncidentNote = { id: number; author: string; timestamp: string; text: string };
+export type IncidentDetail = Incident & {
+  resource_ids: number[];
+  timeline: TimelineEntry[];
+  related_events: ResourceActivity[];
+  evidence: { id: number; kind: string; description: string; activity_event_id: number | null; metric_sample_id: number | null }[];
+  root_cause_hypothesis: string | null;
+  hypothesis_confidence: string | null;
+  recommended_remediation: string | null;
+  notes: IncidentNote[];
+};
+export type InvestigationResult = {
+  timeline: TimelineEntry[];
+  caller: string | null;
+  hypothesis: string | null;
+  missing_evidence: string[];
+  next_steps: string[];
+  confidence: string;
+  synthetic: boolean;
+};
+
+async function request<T>(path: string, subject: string, options: RequestInit = {}): Promise<T> {
+  const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+  const token = process.env.NODE_ENV === "development" ? process.env.NEXT_PUBLIC_DEV_TOKEN : undefined;
+  const response = await fetch(`${base}/api/v1${path}`, {
+    ...options,
+    headers: {
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    },
+  });
+  if (!response.ok) throw new ResourceApiError(response.status, subject);
+  return response.json() as Promise<T>;
+}
+
+export function fetchIncident(id: string, signal?: AbortSignal): Promise<IncidentDetail> {
+  return request(`/incidents/${encodeURIComponent(id)}`, "incident", { signal });
+}
+
+export function fetchRole(signal?: AbortSignal): Promise<{ role: string }> {
+  return request("/me", "permissions", { signal });
+}
+
+export function runInvestigation(id: string, resourceId: number, when: string): Promise<InvestigationResult> {
+  return request(`/incidents/${encodeURIComponent(id)}/investigate`, "investigation", {
+    method: "POST", body: JSON.stringify({ resource_id: resourceId, when }),
+  });
+}
+
+export function addIncidentNote(id: string, text: string): Promise<IncidentNote> {
+  return request(`/incidents/${encodeURIComponent(id)}/notes`, "note", {
+    method: "POST", body: JSON.stringify({ text }),
+  });
+}
+
+export function changeIncidentStatus(id: string, status: string): Promise<Incident> {
+  return request(`/incidents/${encodeURIComponent(id)}/status`, "status", {
+    method: "PATCH", body: JSON.stringify({ status }),
+  });
+}
 
 export type IncidentFilters = {
   severity: string;

@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { ResourceError } from "@/components/resource-error";
 import { Card } from "@/components/ui/card";
+import { InvestigateForm } from "@/components/investigate-form";
+import { fetchRole } from "@/lib/incidents";
 import { fetchActivity, fetchRelationships, fetchResource } from "@/lib/resources";
 
 export function ResourceDetail({ id }: { id: string }) {
@@ -12,6 +14,7 @@ export function ResourceDetail({ id }: { id: string }) {
     queryFn: ({ signal }) => fetchResource(id, signal),
     retry: false,
   });
+  const role = useQuery({ queryKey: ["role"], queryFn: ({ signal }) => fetchRole(signal), enabled: resource.isSuccess, retry: false });
   const relationships = useQuery({
     queryKey: ["resource", id, "relationships"],
     queryFn: ({ signal }) => fetchRelationships(id, signal),
@@ -33,6 +36,10 @@ export function ResourceDetail({ id }: { id: string }) {
         <ResourceError error={resource.error} retry={() => resource.refetch()} />
       ) : (
         <>
+          {(role.data?.role === "operator" || role.data?.role === "admin") && <Card>
+            <h2 className="mb-3 text-lg font-semibold">Investigate</h2>
+            <InvestigateForm resourceId={id} />
+          </Card>}
           <Card>
             <h2 className="mb-3 text-lg font-semibold">Properties</h2>
             <dl className="grid gap-3 sm:grid-cols-2">
