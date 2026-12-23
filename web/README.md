@@ -18,6 +18,12 @@ can be bookmarked and restored with browser navigation. Select a resource to
 view its properties, tags, recent activity, and linked relationships at
 `/resources/[id]`. Activity is read-only and shows the latest 20 events.
 
+The `/cost` dashboard uses the `/api/v1/cost` endpoints to show the current
+month's overview and breakdowns, a 30-day spending trend, 90-day anomalies,
+idle resources, and read-only recommendations. Amounts remain separated by
+currency. All cost data is simulated, not actual billing; the warning remains
+visible while scrolling and in loading, empty, error, and permission-denied states.
+
 For local development only, set `NEXT_PUBLIC_DEV_TOKEN` to authenticate API requests.
 `NEXT_PUBLIC_` values are exposed to the browser; never use a production secret.
 The token is not sent by production builds.
