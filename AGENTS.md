@@ -11,6 +11,13 @@ pip install -e ".[dev]"
 ruff check .
 # test
 python -m pytest -q
+# web (Node.js 24)
+cd web
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
 
 Run all of them before you open or update a PR. Paste the commands and the

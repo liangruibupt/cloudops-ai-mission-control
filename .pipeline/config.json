@@ -2,7 +2,12 @@
   "verify": {
     "install": "pip install -e \".[dev]\"",
     "lint": "ruff check .",
-    "test": "python -m pytest -q"
+    "test": "python -m pytest -q",
+    "web_install": "cd web && npm ci",
+    "web_lint": "cd web && npm run lint",
+    "web_typecheck": "cd web && npm run typecheck",
+    "web_test": "cd web && npm test",
+    "web_build": "cd web && npm run build"
   },
-  "notes": "Verification commands match AGENTS.md and run against the Python 3.12 project."
+  "notes": "Verification commands match AGENTS.md and run against the Python 3.12 and Node.js 24 projects."
 }
