@@ -205,7 +205,9 @@ def test_azure_maps_inventory_telemetry_and_approved_operations(session, monkeyp
         api_version="2021-04-01",
     )
     resource.resources.begin_update_by_id.assert_any_call(
-        vm_external_id, {"tags": {}}, api_version="2021-04-01"
+        vm_external_id,
+        {"tags": {"team": "platform"}},
+        api_version="2021-04-01",
     )
     compute.virtual_machines.list_all.assert_called_with(expand="instanceView")
     credential_factory.assert_called_once_with()
@@ -230,7 +232,7 @@ def test_aws_maps_inventory_telemetry_mutations_and_uses_default_credentials(ses
     ec2.describe_volumes.return_value = {
         "Volumes": [{"VolumeId": "vol-123", "State": "in-use"}]
     }
-    ec2.describe_regions.return_value = {"Regions": [{"RegionName": "us-east-1"}]}
+    ec2.describe_regions.return_value = {"Regions": [{"RegionName": "eu-west-1"}]}
     cloudwatch = Mock()
     timestamp = datetime(2026, 1, 1, tzinfo=UTC)
     cloudwatch.get_metric_statistics.return_value = {
@@ -260,6 +262,8 @@ def test_aws_maps_inventory_telemetry_mutations_and_uses_default_credentials(ses
     assert instance.cloud_account_id == 2
     assert instance.tags == {"owner": "ops"}
     assert {item.resource_type for item in resources} == {"ec2", "vpc", "ebs", "region"}
+    region_resource = next(item for item in resources if item.resource_type == "region")
+    assert region_resource.region == "eu-west-1"
 
     events = adapter.query_activity_logs(
         instance.id, start=timestamp, end=timestamp, operation="StartInstances"

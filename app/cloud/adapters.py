@@ -118,6 +118,7 @@ class AzureAdapter(CloudAdapter):
         self._network = NetworkManagementClient(self.credential, subscription_id)
         self._monitor = MonitorManagementClient(self.credential, subscription_id)
         self._resource_ids: dict[int, str] = {}
+        self._tag_cache: dict[str, dict[str, str]] = {}
         self._account_id: int | None = None
 
     def _domain_resource(
@@ -131,6 +132,7 @@ class AzureAdapter(CloudAdapter):
     ) -> Resource:
         resource_id = _stable_resource_id(external_id)
         self._resource_ids[resource_id] = external_id
+        mapped_tags = self._tag_cache.get(external_id, _tags_dict(tags)).copy()
         return Resource(
             id=resource_id,
             tenant_id=self.tenant_id,
@@ -139,7 +141,7 @@ class AzureAdapter(CloudAdapter):
             resource_type=resource_type,
             region=location or "global",
             state=state or "unknown",
-            tags=_tags_dict(tags),
+            tags=mapped_tags,
             last_synced_at=datetime.now(UTC),
         )
 
@@ -364,6 +366,7 @@ class AzureAdapter(CloudAdapter):
             {"tags": resource.tags},
             api_version="2021-04-01",
         ).result()
+        self._tag_cache[self._resource_ids[resource_id]] = resource.tags.copy()
         return resource
 
     def remove_tag(self, resource_id: int, key: str) -> Resource | None:
@@ -376,6 +379,7 @@ class AzureAdapter(CloudAdapter):
             {"tags": resource.tags},
             api_version="2021-04-01",
         ).result()
+        self._tag_cache[self._resource_ids[resource_id]] = resource.tags.copy()
         return resource
 
 
@@ -412,7 +416,12 @@ class AwsAdapter(CloudAdapter):
         return self._account_id
 
     def _domain_resource(
-        self, external_id: str, resource_type: str, state: str, tags: Any
+        self,
+        external_id: str,
+        resource_type: str,
+        state: str,
+        tags: Any,
+        region: str | None = None,
     ) -> Resource:
         resource_id = _stable_resource_id(external_id)
         self._resource_ids[resource_id] = external_id
@@ -422,7 +431,7 @@ class AwsAdapter(CloudAdapter):
             cloud_account_id=self._cloud_account_id(),
             provider=Provider.aws,
             resource_type=resource_type,
-            region=self.region,
+            region=region or self.region,
             state=state,
             tags=_tags_dict(tags),
             last_synced_at=datetime.now(UTC),
@@ -458,7 +467,13 @@ class AwsAdapter(CloudAdapter):
             for volume in _aws_describe_all(self._ec2, "describe_volumes", "Volumes")
         )
         resources.extend(
-            self._domain_resource(region["RegionName"], "region", "available", [])
+            self._domain_resource(
+                region["RegionName"],
+                "region",
+                "available",
+                [],
+                region=region["RegionName"],
+            )
             for region in _aws_describe_all(self._ec2, "describe_regions", "Regions")
         )
         return resources
