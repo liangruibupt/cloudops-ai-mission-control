@@ -23,6 +23,7 @@ def test_settings_defaults(monkeypatch):
         "dev_auth_secret": None,
         "ai_provider": "mock",
         "anthropic_api_key": None,
+        "anthropic_model": "claude-sonnet-4-5-20250929",
         "foundry_endpoint": None,
         "foundry_api_key": None,
         "foundry_deployment": None,

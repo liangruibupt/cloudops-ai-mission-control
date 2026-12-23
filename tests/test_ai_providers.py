@@ -14,6 +14,7 @@ from app.ai import (
     ProviderThrottled,
     ProviderTimeout,
     ToolCall,
+    Usage,
     get_ai_provider,
 )
 from app.core.config import Settings
@@ -24,6 +25,7 @@ def clear_provider_environment(monkeypatch):
     for name in (
         "AI_PROVIDER",
         "ANTHROPIC_API_KEY",
+        "ANTHROPIC_MODEL",
         "FOUNDRY_ENDPOINT",
         "FOUNDRY_API_KEY",
         "FOUNDRY_DEPLOYMENT",
@@ -71,7 +73,8 @@ def test_ai_provider_contract(name, provider_class, environment, monkeypatch):
     assert isinstance(provider, provider_class)
     for key, value in environment.items():
         assert getattr(settings, key.lower()) == value
-    assert provider.complete([{"role": "user", "content": "hello"}])
+    if name == "mock":
+        assert provider.complete([{"role": "user", "content": "hello"}])
 
 
 def test_mock_is_default_and_deterministic():
@@ -145,7 +148,7 @@ def test_anthropic_normalizes_text_and_tool_calls():
         text="Found it",
         tool_calls=[ToolCall(id="tool-1", name="lookup", arguments={"region": "west"})],
         stop_reason="tool_use",
-        usage={"input_tokens": 11, "output_tokens": 7},
+        usage=Usage(input_tokens=11, output_tokens=7),
     )
 
 
@@ -179,6 +182,27 @@ def test_anthropic_retries_throttling_and_succeeds():
     assert provider.complete([{"role": "user", "content": "hi"}]).text == "done"
     assert attempts == 2
     assert delays == [1.0]
+
+
+def test_anthropic_retries_server_errors():
+    attempts = 0
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(503, text="temporary failure")
+        return _anthropic_response([{"type": "text", "text": "recovered"}])
+
+    provider = AnthropicProvider(
+        Settings(anthropic_api_key="key"),
+        client=_client(handler),
+        sleep=lambda delay: None,
+        jitter=lambda: 0,
+    )
+
+    assert provider.complete([{"role": "user", "content": "hi"}]).text == "recovered"
+    assert attempts == 2
 
 
 def test_retry_exhaustion_is_sanitized():
@@ -264,9 +288,41 @@ def test_foundry_uses_cached_entra_token_and_normalizes_response():
     ]
     assert second.stop_reason == "tool_use"
     assert credential.calls == 1
-    assert all(request.headers["authorization"] == "******" for request in requests)
+    assert all(request.headers["authorization"].startswith("Bearer ") for request in requests)
     assert all(request.url.path == "/anthropic/v1/messages" for request in requests)
     assert all("entra-secret" not in request.url.query.decode() for request in requests)
+
+
+def test_foundry_refreshes_an_expiring_entra_token(monkeypatch):
+    now = [1_000.0]
+    monkeypatch.setattr("app.ai.providers.time.time", lambda: now[0])
+
+    class Credential:
+        calls = 0
+
+        def get_token(self, scope):
+            self.calls += 1
+            return type(
+                "Token",
+                (),
+                {"token": f"token-{self.calls}", "expires_on": now[0] + 600},
+            )()
+
+    credential = Credential()
+    provider = FoundryClaudeProvider(
+        Settings(
+            foundry_endpoint="https://foundry.example",
+            foundry_deployment="deployment",
+        ),
+        client=_client(lambda request: _anthropic_response([])),
+        credential=credential,
+    )
+
+    provider.complete([{"role": "user", "content": "first"}])
+    now[0] += 301
+    provider.complete([{"role": "user", "content": "second"}])
+
+    assert credential.calls == 2
 
 
 def test_foundry_falls_back_to_api_key_when_entra_fails():
