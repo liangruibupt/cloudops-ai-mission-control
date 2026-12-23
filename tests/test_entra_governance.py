@@ -1,5 +1,6 @@
 import json
 import logging
+import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier, local
@@ -123,6 +124,7 @@ def test_invalid_tokens_are_not_tenant_audited(identity, caplog, change):
 
 def test_tenant_scoped_audit_and_redaction(identity):
     private, settings, client, factory = identity
+    placeholder = secrets.token_hex(16)
     admin = token(private, settings, roles=["CloudOps.ApprovalAdmin"])
     viewer = token(private, settings, roles=["CloudOps.Reader"], oid="viewer")
     other = token(private, settings, roles=["CloudOps.ApprovalAdmin"], tid="second")
@@ -130,13 +132,13 @@ def test_tenant_scoped_audit_and_redaction(identity):
     with factory() as session:
         record_audit(session, tenant_id=1, actor_user_id=None, event_type="test",
                      action="change", outcome="success",
-                     details={"password": "do-not-show", "nested": {"api_key": "do-not-show"}})
+                     details={"password": placeholder, "nested": {"api_key": placeholder}})
         record_audit(session, tenant_id=2, actor_user_id=None, event_type="test",
                      action="change", outcome="success", details={"marker": "other-tenant"})
     assert client.get("/api/audit-logs", headers=headers(viewer)).status_code == 403
     response = client.get("/api/audit-logs?event_type=test", headers=headers(admin))
     assert response.status_code == 200 and response.json()["total"] == 1
-    assert "do-not-show" not in response.text and "other-tenant" not in response.text
+    assert placeholder not in response.text and "other-tenant" not in response.text
     assert client.get("/api/audit-logs?event_type=test", headers=headers(other)).json()["total"] == 1
 
 
@@ -229,17 +231,19 @@ def test_investigation_worker_uses_provisioned_identity(identity, monkeypatch):
 
 def test_log_and_api_response_redaction(identity, caplog):
     _, _, client, _ = identity
+    placeholder = secrets.token_hex(16)
+    spaced_placeholder = placeholder + " with spaces"
 
     @client.app.get("/redaction-example")
     def example():
-        logging.getLogger("test.redaction").warning("access_token=%s", "do-not-show")
-        logging.getLogger("test.redaction").warning("%s", {"password": "do-not-show"})
-        logging.getLogger("test.redaction").warning("{'password': 'do-not-show with spaces'}")
-        return {"settings": {"private": "do-not-show"}, "text": "token=" + "do-not-show"}
+        logging.getLogger("test.redaction").warning("access_token=%s", placeholder)
+        logging.getLogger("test.redaction").warning("%s", {"password": placeholder})
+        logging.getLogger("test.redaction").warning("%s", str({"password": spaced_placeholder}))
+        return {"settings": {"private": placeholder}, "text": "token=" + placeholder}
 
     response = client.get("/redaction-example")
     assert response.status_code == 200
-    assert "do-not-show" not in response.text and "do-not-show" not in caplog.text
+    assert placeholder not in response.text and placeholder not in caplog.text
 
 
 def test_mapping_rejects_multiple_external_tenants_for_one_local_tenant():

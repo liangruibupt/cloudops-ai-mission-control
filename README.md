@@ -64,6 +64,31 @@ the default CloudOps app roles differ. Users are provisioned on first valid logi
 roles are refreshed on subsequent requests, and a user with no recognized role is
 disabled until a token with a recognized role is presented.
 
+### Entra ID setup
+
+**Not verified live — no Entra tenant available; validated with mocked tokens only.**
+
+1. In Microsoft Entra ID, register an application for this API. Under **Expose an API**,
+   configure its Application ID URI and expose a delegated scope. Configure access
+   tokens as version 2 and authorize a client to request that scope.
+2. Under **App roles**, create user/group roles with values `CloudOps.Reader`
+   (viewer), `CloudOps.CloudAdmin` (operator), and `CloudOps.ApprovalAdmin`
+   (admin). In **Enterprise applications**, assign the appropriate users or groups
+   to these roles. Tokens without a recognized app role are rejected.
+3. Use your tenant's v2 OpenID Connect discovery document to obtain the exact
+   `issuer` and `jwks_uri` values, and set them as `ENTRA_ISSUER` and
+   `ENTRA_JWKS_URL`. Set `ENTRA_AUDIENCE` to the API's application (client) ID
+   for v2 access tokens. The API validates RS256 access tokens, issuer, audience,
+   expiry, and not-before time.
+4. Create local tenant records and set `ENTRA_TENANT_MAP` to a JSON object mapping
+   each Entra `tid` claim to a distinct existing local tenant ID, for example
+   `{"<entra-tenant-id>": 1}`. Unknown tenant IDs are rejected.
+5. Set `AUTH_MODE=entra`, configure `REDIS_URL`, and restart the API. Clients
+   must request an access token for the API and send it using the HTTP authorization
+   header using the standard OAuth 2.0 access-token scheme. When Entra settings are unset,
+   the default remains `AUTH_MODE=dev`; dev tokens require
+   an explicitly development environment and are not permitted in production.
+
 Set `REDIS_URL` for the per-user, per-tenant limiter; it fails closed outside development
 when Redis is unavailable. `RATE_LIMIT` and `RATE_LIMIT_WINDOW` configure the limit
 and window in seconds. Administrators can query `/api/audit-logs` using `event_type`,
