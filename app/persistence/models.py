@@ -3,6 +3,7 @@ from decimal import Decimal
 from enum import Enum
 
 from sqlalchemy import (
+    DDL,
     JSON,
     Boolean,
     CheckConstraint,
@@ -10,9 +11,12 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     Numeric,
     String,
     UniqueConstraint,
+    event,
     false,
     func,
     true,
@@ -32,6 +36,31 @@ class Role(str, Enum):
 class Provider(str, Enum):
     azure = "azure"
     aws = "aws"
+
+
+class ApprovalSource(str, Enum):
+    user = "user"
+    agent = "agent"
+
+
+class ApprovalOperation(str, Enum):
+    start_vm = "start_vm"
+    stop_vm = "stop_vm"
+    restart_vm = "restart_vm"
+    create_incident = "create_incident"
+    add_tag = "add_tag"
+    generate_report = "generate_report"
+
+
+class ApprovalStatus(str, Enum):
+    pending = "pending"
+    approved = "approved"
+    rejected = "rejected"
+    expired = "expired"
+    executing = "executing"
+    succeeded = "succeeded"
+    failed = "failed"
+    compensated = "compensated"
 
 
 def enum_type(enum_class: type[Enum]) -> SAEnum:
@@ -281,3 +310,126 @@ class InvestigationStep(Base):
     result_summary: Mapped[str] = mapped_column(String)
     cited_evidence_ids: Mapped[list[str]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ApprovalRequest(Base):
+    __tablename__ = "approval_requests"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "idempotency_key"),
+        ForeignKeyConstraint(["tenant_id", "requester_user_id"], ["users.tenant_id", "users.id"]),
+        ForeignKeyConstraint(["tenant_id", "decided_by_user_id"], ["users.tenant_id", "users.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"], ["investigations.tenant_id", "investigations.id"]
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_note_id"],
+            ["investigation_notes.tenant_id", "investigation_notes.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "target_resource_id"], ["resources.tenant_id", "resources.id"]
+        ),
+        Index("ux_approval_requests_tenant_id_id", "tenant_id", "id", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    requester_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    source: Mapped[ApprovalSource] = mapped_column(enum_type(ApprovalSource))
+    investigation_id: Mapped[int | None] = mapped_column(ForeignKey("investigations.id"))
+    investigation_note_id: Mapped[int | None] = mapped_column(
+        ForeignKey("investigation_notes.id"), unique=True
+    )
+    operation: Mapped[ApprovalOperation] = mapped_column(enum_type(ApprovalOperation))
+    target_resource_id: Mapped[int | None] = mapped_column(ForeignKey("resources.id"))
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    change_preview: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[ApprovalStatus] = mapped_column(enum_type(ApprovalStatus), default=ApprovalStatus.pending)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_comment: Mapped[str | None] = mapped_column(String)
+    idempotency_key: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class AutomationExecution(Base):
+    __tablename__ = "automation_executions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "approval_request_id", "idempotency_key"),
+        ForeignKeyConstraint(
+            ["tenant_id", "approval_request_id"],
+            ["approval_requests.tenant_id", "approval_requests.id"],
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    approval_request_id: Mapped[int] = mapped_column(ForeignKey("approval_requests.id"))
+    attempt: Mapped[int] = mapped_column()
+    status: Mapped[str] = mapped_column(String(50))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(String)
+    result: Mapped[dict | None] = mapped_column(JSON)
+    compensation_status: Mapped[str | None] = mapped_column(String(50))
+    compensation_result: Mapped[dict | None] = mapped_column(JSON)
+    idempotency_key: Mapped[str] = mapped_column(String(255))
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "actor_user_id"], ["users.tenant_id", "users.id"]),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    actor_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    event_type: Mapped[str] = mapped_column(String(255))
+    action: Mapped[str] = mapped_column(String(255))
+    resource_type: Mapped[str] = mapped_column(String(255))
+    resource_id: Mapped[str] = mapped_column(String(255))
+    outcome: Mapped[str] = mapped_column(String(255))
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    ip: Mapped[str | None] = mapped_column(String(45))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+for model in (User, Resource, Investigation, InvestigationNote):
+    Index(f"ux_{model.__tablename__}_tenant_id_id", model.tenant_id, model.id, unique=True)
+
+
+for operation in ("UPDATE", "DELETE"):
+    event.listen(
+        AuditLog.__table__,
+        "after_create",
+        DDL(
+            f"CREATE TRIGGER audit_log_no_{operation.lower()} BEFORE {operation} ON audit_log "
+            "BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END"
+        ).execute_if(dialect="sqlite"),
+    )
+
+event.listen(
+    AuditLog.__table__,
+    "after_create",
+    DDL(
+        "CREATE FUNCTION audit_log_append_only() RETURNS trigger AS $$ "
+        "BEGIN RAISE EXCEPTION 'audit_log is append-only'; END; $$ LANGUAGE plpgsql"
+    ).execute_if(dialect="postgresql"),
+)
+event.listen(
+    AuditLog.__table__,
+    "after_create",
+    DDL(
+        "CREATE TRIGGER audit_log_no_change BEFORE UPDATE OR DELETE ON audit_log "
+        "FOR EACH ROW EXECUTE FUNCTION audit_log_append_only()"
+    ).execute_if(dialect="postgresql"),
+)
+event.listen(
+    AuditLog.__table__,
+    "after_drop",
+    DDL("DROP FUNCTION audit_log_append_only()").execute_if(dialect="postgresql"),
+)
