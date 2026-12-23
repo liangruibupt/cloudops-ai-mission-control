@@ -161,6 +161,16 @@ class _AnthropicMessagesProvider(AIProvider):
         raise ProviderError("Provider request failed") from None
 
     @staticmethod
+    def _message_payload(messages: list[dict[str, Any]]) -> dict[str, Any]:
+        system = [message["content"] for message in messages if message.get("role") == "system"]
+        payload: dict[str, Any] = {
+            "messages": [message for message in messages if message.get("role") != "system"],
+        }
+        if system:
+            payload["system"] = "\n\n".join(system)
+        return payload
+
+    @staticmethod
     def _retry_after_seconds(response: httpx.Response) -> float | None:
         value = response.headers.get("Retry-After")
         if value is None:
@@ -239,7 +249,7 @@ class AnthropicProvider(_AnthropicMessagesProvider):
         payload: dict[str, Any] = {
             "model": self._model,
             "max_tokens": 1024,
-            "messages": messages,
+            **self._message_payload(messages),
         }
         if tools:
             payload["tools"] = tools
@@ -315,7 +325,7 @@ class FoundryClaudeProvider(_AnthropicMessagesProvider):
         payload: dict[str, Any] = {
             "model": self._deployment,
             "max_tokens": 1024,
-            "messages": messages,
+            **self._message_payload(messages),
         }
         if tools:
             payload["tools"] = tools

@@ -60,9 +60,10 @@ def _all_pages(query, session, tenant_id, filters):
 
 
 def investigate_vm_deallocation(
-    session: Session, tenant_id: int, resource_id: int, incident_id: int, when: datetime
+    session: Session, tenant_id: int, resource_id: int, incident_id: int, when: datetime,
+    *, persist: bool = True,
 ) -> InvestigationResult:
-    """Investigate and persist in the caller's transaction; do not commit it."""
+    """Investigate, optionally persisting in the caller's transaction without committing."""
     resource = session.scalar(select(Resource).where(
         Resource.id == resource_id, Resource.tenant_id == tenant_id,
         Resource.provider == Provider.azure,
@@ -169,6 +170,9 @@ def investigate_vm_deallocation(
     ]
     timeline.sort(key=lambda entry: (entry.timestamp, entry.kind, entry.source_id))
     result = InvestigationResult(tuple(timeline), caller, hypothesis, tuple(gaps), steps, confidence)
+
+    if not persist:
+        return result
 
     existing_evidence = {(e.kind, e.activity_event_id or e.metric_sample_id) for e in incident.evidence}
     existing_events = {link.event_id for link in incident.event_links}
