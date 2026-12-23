@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     agent_max_tool_calls: int = 12
     agent_max_tokens: int = 20000
     investigation_sse_poll_interval: float = Field(default=1.0, gt=0)
+    cloud_provider: Literal["simulation", "azure", "aws"] = "simulation"
+    azure_subscription_id: str | None = None
+    aws_region: str | None = None
 
     @field_validator("entra_tenant_map")
     @classmethod
