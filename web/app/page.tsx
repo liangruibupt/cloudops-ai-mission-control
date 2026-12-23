@@ -1,5 +1,5 @@
-import { Placeholder } from "@/components/placeholder";
+import { DashboardPage } from "@/components/dashboard-page";
 
 export default function Home() {
-  return <Placeholder title="Dashboard" />;
+  return <DashboardPage />;
 }
