@@ -27,13 +27,17 @@ def test_settings_defaults(monkeypatch):
         "foundry_endpoint": None,
         "foundry_api_key": None,
         "foundry_deployment": None,
+        "agent_max_seconds": 60.0,
+        "agent_max_tool_calls": 12,
+        "agent_max_tokens": 20000,
     }
 
 
 def test_settings_environment_overrides_and_cache(monkeypatch):
     values = {name: f"test-{name}" for name in Settings.model_fields}
+    values.update(agent_max_seconds=15.5, agent_max_tool_calls=3, agent_max_tokens=1000)
     for name, value in values.items():
-        monkeypatch.setenv(name.upper(), value)
+        monkeypatch.setenv(name.upper(), str(value))
 
     settings = get_settings()
     assert settings.model_dump() == values
