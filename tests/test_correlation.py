@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 from app.domain.correlation import correlate_events
 from app.simulation import generate
 
-
 START = datetime(2025, 1, 1, 4, 30, tzinfo=UTC)
 
 
