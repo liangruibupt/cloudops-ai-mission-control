@@ -9,6 +9,14 @@ function token(role: "admin" | "operator" | "viewer"): string {
   return tokens[role] as string;
 }
 
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Demo token").fill(token("admin"));
+  await page.getByLabel("Keep for this tab").check();
+  await page.getByRole("button", { name: "Set token" }).click();
+  await expect(page.getByText("Session active")).toBeVisible();
+});
+
 test("resource explorer searches, filters, and opens a resource", async ({ page }) => {
   await page.goto("/resources");
   await page.getByLabel("Search", { exact: true }).fill("synthetic-azure-1-0");
@@ -72,6 +80,9 @@ test("viewer cannot approve and another tenant's resource is hidden", async ({ p
   });
   expect(denied.status()).toBe(403);
   expect((await request.get(`${api}/api/v1/resources/101`, { headers: viewer })).status()).toBe(404);
+  await page.getByLabel("Demo token").fill(token("viewer"));
+  await page.getByLabel("Keep for this tab").check();
+  await page.getByRole("button", { name: "Set token" }).click();
   await page.goto("/resources/101");
   await expect(page.getByRole("alert").getByText("Could not load resource (404)")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();

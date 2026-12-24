@@ -30,9 +30,9 @@ the incident workspace also embeds the panel with the incident selected.
 Operators and admins can start or cancel investigations, while viewers have
 read-only access. Live steps and the notification center use the investigation
 SSE streams. Tool evidence, citations, provider identity, and uncertainty are
-shown from the API response. SSE uses the development token as a query
-parameter because browser EventSource cannot set an authorization header; do
-not use production credentials as `NEXT_PUBLIC_DEV_TOKEN`.
+shown from the API response. SSE uses the demo token as a query parameter
+because browser EventSource cannot set an authorization header. URLs can be
+recorded in server and proxy logs; use only short-lived local demo credentials.
 
 The `/cost` dashboard uses the `/api/v1/cost` endpoints to show the current
 month's overview and breakdowns, a 30-day spending trend, 90-day anomalies,
@@ -40,9 +40,14 @@ idle resources, and read-only recommendations. Amounts remain separated by
 currency. All cost data is simulated, not actual billing; the warning remains
 visible while scrolling and in loading, empty, error, and permission-denied states.
 
-For local development only, set `NEXT_PUBLIC_DEV_TOKEN` to authenticate API requests.
-`NEXT_PUBLIC_` values are exposed to the browser; never use a production secret.
-The token is not sent by production builds.
+For local demos, set the frontend server environment variable
+`NEXT_PUBLIC_DEMO_AUTH=true` and enter a short-lived token in the header.
+The flag is read at server runtime, including in production builds; it is not a
+secret. The token stays in memory unless “Keep for this tab” is selected, in
+which case it is stored in sessionStorage. Clearing or replacing it closes
+streams, aborts requests, and clears cached data. Never use production
+credentials or put tokens or signing secrets in frontend environment variables.
+An expired or rejected token is cleared, and requires a new token to be entered.
 
 Verify the app with:
 

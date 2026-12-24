@@ -68,7 +68,7 @@ describe("resource detail", () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false, status });
     vi.stubGlobal("fetch", fetchMock);
     renderDetail();
-    expect(await screen.findByRole("alert")).toHaveTextContent([401, 403].includes(status) ? "Permission denied" : `Could not load resource (${status})`);
+    expect(await screen.findByRole("alert")).toHaveTextContent(status === 401 ? "Session expired" : status === 403 ? "Permission denied" : `Could not load resource (${status})`);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("heading", { name: "Relationships" })).not.toBeInTheDocument();
   });
@@ -79,7 +79,7 @@ describe("resource detail", () => {
     const alerts = await screen.findAllByRole("alert");
     expect(alerts).toHaveLength(2);
     for (const alert of alerts) {
-      expect(alert).toHaveTextContent(status === 503 ? "Could not load" : "Permission denied");
+      expect(alert).toHaveTextContent(status === 401 ? "Session expired" : status === 403 ? "Permission denied" : "Could not load");
     }
   });
 

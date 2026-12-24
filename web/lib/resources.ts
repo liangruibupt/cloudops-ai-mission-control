@@ -1,3 +1,5 @@
+import { authFetch, authHeaders, checkSession } from "@/lib/auth";
+
 export type Resource = {
   id: string | number;
   name: string | null;
@@ -68,11 +70,11 @@ export class ResourceApiError extends Error {
 
 async function request<T>(path: string, subject: string, signal?: AbortSignal): Promise<T> {
   const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
-  const token = process.env.NODE_ENV === "development" ? process.env.NEXT_PUBLIC_DEV_TOKEN : undefined;
-  const response = await fetch(`${base}/api/v1/resources${path}`, {
+  const response = await authFetch(`${base}/api/v1/resources${path}`, {
     signal,
-    headers: token ? { Authorization: "Bearer " + token } : undefined,
+    headers: authHeaders(),
   });
+  checkSession(response);
   if (!response.ok) throw new ResourceApiError(response.status, subject);
   return response.json() as Promise<T>;
 }

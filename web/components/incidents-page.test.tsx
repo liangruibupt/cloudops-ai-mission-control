@@ -133,9 +133,9 @@ describe("incidents page", () => {
     expect(await screen.findByText("No incidents found.")).toBeInTheDocument();
   });
 
-  it.each([401, 403])("shows permission denied for %s", async (status) => {
+  it.each([401, 403])("shows the appropriate auth error for %s", async (status) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status }));
     renderPage();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Permission denied");
+    expect(await screen.findByRole("alert")).toHaveTextContent(status === 401 ? "Session expired" : "Permission denied");
   });
 });

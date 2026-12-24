@@ -1,4 +1,5 @@
 import { ResourceApiError } from "@/lib/resources";
+import { authFetch, authHeaders, checkSession, getToken } from "@/lib/auth";
 
 export type Citation = { text: string; evidence_ids: string[] };
 export type InvestigationResult = {
@@ -36,17 +37,15 @@ export type InvestigationDetail = Investigation & {
 export type InvestigationEvent = { investigation_id: number; status: string; progress: number };
 
 const base = () => (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
-const token = () => process.env.NODE_ENV === "development" ? process.env.NEXT_PUBLIC_DEV_TOKEN : undefined;
-
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const auth = token();
-  const response = await fetch(`${base()}/api/investigations${path}`, {
+  const response = await authFetch(`${base()}/api/investigations${path}`, {
     ...options,
     headers: {
-      ...(auth ? { Authorization: "Bearer " + auth } : {}),
+      ...authHeaders(),
       ...(options.body ? { "Content-Type": "application/json" } : {}),
     },
   });
+  checkSession(response);
   if (!response.ok) throw new ResourceApiError(response.status, "investigations");
   return response.json() as Promise<T>;
 }
@@ -71,7 +70,7 @@ export function cancelInvestigation(id: number) {
 }
 
 export function investigationEventsUrl(id?: number) {
-  const auth = token();
+  const auth = getToken();
   const query = auth ? `?${new URLSearchParams({ token: auth })}` : "";
   return `${base()}/api/investigations${id === undefined ? "" : `/${id}`}/events${query}`;
 }

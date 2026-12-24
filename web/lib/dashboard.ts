@@ -1,4 +1,5 @@
 import { ResourceApiError } from "@/lib/resources";
+import { authFetch, authHeaders, checkSession } from "@/lib/auth";
 
 export type DashboardFilters = { provider: string; type: string; region: string };
 export type DashboardSummary = {
@@ -23,11 +24,11 @@ async function request<T>(endpoint: string, filters: DashboardFilters, signal?: 
   }
   if (range) params.set("range", range);
   const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
-  const token = process.env.NODE_ENV === "development" ? process.env.NEXT_PUBLIC_DEV_TOKEN : undefined;
-  const response = await fetch(`${base}/api/v1/dashboard/${endpoint}?${params}`, {
+  const response = await authFetch(`${base}/api/v1/dashboard/${endpoint}?${params}`, {
     signal,
-    headers: token ? { Authorization: "Bearer " + token } : undefined,
+    headers: authHeaders(),
   });
+  checkSession(response);
   if (!response.ok) throw new ResourceApiError(response.status, `dashboard ${endpoint}`);
   return response.json() as Promise<T>;
 }

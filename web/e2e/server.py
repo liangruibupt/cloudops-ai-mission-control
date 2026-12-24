@@ -53,7 +53,7 @@ celery_app.conf.task_eager_propagates = True
 web_env = {
     **os.environ,
     "NEXT_PUBLIC_API_BASE_URL": "http://127.0.0.1:31743",
-    "NEXT_PUBLIC_DEV_TOKEN": tokens["admin"],
+    "NEXT_PUBLIC_DEMO_AUTH": "true",
 }
 web = subprocess.Popen(["npm", "run", "dev", "--", "--hostname", "127.0.0.1",
                         "--port", "31742"], env=web_env)

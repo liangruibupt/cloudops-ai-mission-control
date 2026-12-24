@@ -150,10 +150,10 @@ describe("cost intelligence", () => {
     expect(screen.getByText(label)).toBeVisible();
   });
 
-  it.each([401, 403])("shows permission denied for %s without displaying cost data", async (status) => {
+  it.each([401, 403])("shows the appropriate auth error for %s without displaying cost data", async (status) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status }));
     renderPage();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Permission denied");
+    expect(await screen.findByRole("alert")).toHaveTextContent(status === 401 ? "Session expired" : "Permission denied");
     expect(screen.getByText(label)).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Monthly overview" })).not.toBeInTheDocument();
   });
