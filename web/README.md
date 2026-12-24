@@ -75,3 +75,30 @@ authentication, the mock AI provider and simulated cloud operations. Celery
 tasks run eagerly in the test server, so no external services or credentials
 are required. The HTML report is written to `playwright-report/` and failed
 tests retain traces in `test-results/`.
+
+### Compose acceptance tests
+
+These tests use the real built web image, PostgreSQL, Redis and Celery worker,
+not the SQLite/eager test server. Use a disposable local Compose project and
+ports 3000/8000. The suite restarts the services and writes simulated records;
+it does not delete the database volume.
+
+From the repository root, with Docker, Python 3.12 and Node.js 24:
+
+```sh
+python -m app.auth.init_dev  # creates .env once with fresh local secrets
+export NEXT_PUBLIC_DEMO_AUTH=true
+docker compose up -d --build
+cd web
+npm ci
+npx playwright install --with-deps chromium
+npx playwright test -c playwright.compose.config.ts
+# equivalent: npm run test:e2e:compose
+```
+
+The generated `.env` must enable demo users, development auth and the mock AI
+and simulated cloud providers. Do not use production credentials. Demo token
+entry is opt-in at web container runtime; leave the flag unset outside a trusted
+local demo. Missing Docker, a stopped stack, or an unavailable browser is
+reported as BLOCKED, not a passing acceptance run. To remove the disposable
+database afterwards, run `docker compose down -v` from the repository root.
