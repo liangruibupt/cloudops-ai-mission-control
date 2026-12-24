@@ -47,9 +47,8 @@ or log out there. AI Agent starts and monitors investigations. See
 [architecture](docs/architecture.md), and the API-only local demo below.
 
 `NEXT_PUBLIC_API_BASE_URL` is embedded in the web build; rebuild the web image
-after changing it. The web app's optional `NEXT_PUBLIC_DEV_TOKEN` is sent only in Next.js
-development mode, not by this Compose production build. Never put signing
-secrets or tokens in the frontend, an image, or any `NEXT_PUBLIC_*` variable.
+after changing it. Never put signing secrets or tokens in frontend source, an
+image, or any `NEXT_PUBLIC_*` variable.
 
 To stop the services, run `docker compose down`. To reset all database data,
 including users, run `docker compose down -v`, then use the repeat-start command.
@@ -98,9 +97,8 @@ npm run build
 The UI is at http://localhost:3000; the local API is at
 http://localhost:8000, with interactive documentation at
 http://localhost:8000/docs and schema at http://localhost:8000/openapi.json.
-The web development server can use `NEXT_PUBLIC_DEV_TOKEN`. For browser
-requests, configure `CORS_ALLOWED_ORIGINS` as a JSON array of trusted origins
-in the API environment, or use a same-origin proxy.
+For browser requests, configure `CORS_ALLOWED_ORIGINS` as a JSON array of
+trusted origins in the API environment, or use a same-origin proxy.
 
 ### API demo walkthrough
 

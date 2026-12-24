@@ -50,7 +50,7 @@ bootstrap mechanism. See [development auth](auth-dev.md) for user roles.
 
 Compose also accepts
 the optional web build input `NEXT_PUBLIC_API_BASE_URL` (default
-`http://localhost:8000`). Keep secrets and tokens out of the frontend, images,
+`http://localhost:8000`). Keep secrets and tokens out of frontend source, images,
 build arguments and all `NEXT_PUBLIC_*` variables; supply server secrets at runtime.
 The Compose CORS allowlist is exactly `http://localhost:3000` and
 `http://127.0.0.1:3000`. Outside Compose, configure `CORS_ALLOWED_ORIGINS` as a

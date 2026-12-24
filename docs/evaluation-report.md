@@ -2,6 +2,23 @@
 
 ## Phase 7 evidence
 
+On 2026-12-24, independently tested code revision
+`37f4e84291d3643a72c6dbae9ea62cb097f87ca8` on Linux, Python 3.12.16 and
+Node 24.22.1; subsequent changes were documentation only. Results are recorded
+in this report and [PR #104](https://github.com/liangruibupt/cloudops-ai-mission-control/pull/104).
+
+| Command | Result |
+| --- | --- |
+| `python -m app.auth.init_dev` | PASS; created a new local `.env`. |
+| `NEXT_PUBLIC_DEMO_AUTH=true docker compose up -d --build` | PASS; built and started the stack; initializer exited successfully. API `/health` and web `/` returned HTTP 200. |
+| `cd web && npm ci && npx playwright install chromium` | PASS. |
+| `cd web && npx playwright test -c playwright.compose.config.ts` | PASS, **4/4** in 23.0s against the built Compose stack; includes service restart and persistence. |
+| `cd web && npm run test:e2e` | PASS, 4/4 in 14.9s using the separate synthetic SQLite/eager harness. |
+| `pip install -e ".[dev]"` | PASS. |
+| `ruff check .` | PASS. |
+| `python -m pytest -q` | PASS, 380 tests; one Starlette deprecation warning. |
+| `cd web && npm run lint && npm run typecheck && npm test && npm run build` | PASS; 135 tests in 18 files, with a Vite configuration warning. |
+
 The [T5 crew report](https://github.com/liangruibupt/cloudops-ai-mission-control/pull/103#issuecomment-8021519935)
 reports 4/4 Compose tests passing on
 `dc04c8691c760b398158903f7f51a4a08fe359be` after mock-provider remediation.
@@ -27,7 +44,9 @@ These are implementation and bounded test claims, not production certification.
 and AI integrations, actual cloud mutations, manual WCAG conformance and real
 worker crash/Redis redelivery remain unverified. Compose restart persistence is
 not a worker-crash or redelivery test. See [accessibility](accessibility.md)
-and [failure recovery](failure-recovery.md).
+and [failure recovery](failure-recovery.md). Docker and Chromium were
+available for this local run; there were no environment blockers for the
+checks listed above.
 
 ## Previous evaluation (2026-12-23)
 
