@@ -30,9 +30,15 @@ For local Compose startup, run these commands from the repository root:
 
 ```sh
 python -m app.auth.init_dev
-docker compose up --build
+NEXT_PUBLIC_DEMO_AUTH=true docker compose up -d --build
 docker compose exec api python -m app.auth.dev_token --user operator --ttl 3600
 ```
+
+On repeat starts, keep `.env` and run
+`NEXT_PUBLIC_DEMO_AUTH=true docker compose up -d --build` without rerunning the
+initializer. `docker compose down` stops the stack; `docker compose down -v`
+also deletes the database volume. The runtime flag enables token entry only for
+the trusted local demo; see [development auth](auth-dev.md).
 
 The helper creates a private, git-ignored `.env` with random PostgreSQL and
 development signing secrets and opts into demo-user seeding. It refuses to
@@ -44,10 +50,12 @@ bootstrap mechanism. See [development auth](auth-dev.md) for user roles.
 
 Compose also accepts
 the optional web build input `NEXT_PUBLIC_API_BASE_URL` (default
-`http://localhost:8000`). Secrets are runtime settings, never build arguments.
+`http://localhost:8000`). Keep secrets and tokens out of the frontend, images,
+build arguments and all `NEXT_PUBLIC_*` variables; supply server secrets at runtime.
 The Compose CORS allowlist is exactly `http://localhost:3000` and
 `http://127.0.0.1:3000`. Outside Compose, configure `CORS_ALLOWED_ORIGINS` as a
 JSON array of trusted origins; it defaults to empty and wildcards are rejected.
+CORS is a browser-origin policy, not authentication or network access control.
 See [README](../README.md) for the local workflow.
 
 ## Configuration and identity
@@ -56,7 +64,7 @@ No `Settings` field is unconditionally required: defaults use SQLite,
 simulation and the mock AI provider, and development authentication is disabled
 unless both `APP_ENV=development` (or `dev`) and a unique `DEV_AUTH_SECRET`
 are supplied. For a shared deployment set `DATABASE_URL`, `REDIS_URL`, a
-non-development `APP_ENV`, and the appropriate auth and provider settings
+`APP_ENV=production`, `AUTH_MODE=entra`, and appropriate provider settings
 below in each relevant process. Store secrets in a managed secret store, not
 in the template, image or source control. Configure TLS at the ingress and
 for service connections, least-privilege database access, backups, monitoring,

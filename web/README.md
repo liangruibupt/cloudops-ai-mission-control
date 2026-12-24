@@ -27,6 +27,8 @@ currently investigates Azure VMs.
 
 The shell's AI investigation panel can start and monitor AI investigations;
 the incident workspace also embeds the panel with the incident selected.
+The AI Agent page provides the investigation workspace. Settings displays
+identity and theme controls and, when enabled, local-demo session controls.
 Operators and admins can start or cancel investigations, while viewers have
 read-only access. Live steps and the notification center use the investigation
 SSE streams. Tool evidence, citations, provider identity, and uncertainty are
@@ -102,3 +104,6 @@ entry is opt-in at web container runtime; leave the flag unset outside a trusted
 local demo. Missing Docker, a stopped stack, or an unavailable browser is
 reported as BLOCKED, not a passing acceptance run. To remove the disposable
 database afterwards, run `docker compose down -v` from the repository root.
+For repeat starts retain `.env` and run
+`NEXT_PUBLIC_DEMO_AUTH=true docker compose up -d --build` from the root;
+the initializer refuses to overwrite an existing file.
