@@ -78,9 +78,9 @@ export function AppShell({ children, demoAuth = false }: { children: React.React
         <nav id="main-navigation" aria-label="Main navigation" className="flex flex-wrap gap-2 md:flex-col">
           <span id="later-phase" className="sr-only">Coming in a later phase</span>
           {navigation.map(([label, href]) => (
-            <Link key={href} href={href} aria-describedby={!["/", "/resources", "/incidents", "/cost", "/approvals", "/automation", "/audit-logs", "/settings"].includes(href) ? "later-phase" : undefined} title={collapsed ? label : undefined} className="rounded px-3 py-2 text-sm hover:bg-slate-700">
+            <Link key={href} href={href} aria-describedby={!["/", "/resources", "/incidents", "/ai-agent", "/cost", "/approvals", "/automation", "/audit-logs", "/settings"].includes(href) ? "later-phase" : undefined} title={collapsed ? label : undefined} className="rounded px-3 py-2 text-sm hover:bg-slate-700">
               {collapsed ? <><span aria-hidden="true">{label[0]}</span><span className="sr-only">{label}</span></> : label}
-              {!collapsed && !["/", "/resources", "/incidents", "/cost", "/approvals", "/automation", "/audit-logs", "/settings"].includes(href) && <span aria-hidden="true" className="block text-xs text-slate-300">Coming in a later phase</span>}
+              {!collapsed && !["/", "/resources", "/incidents", "/ai-agent", "/cost", "/approvals", "/automation", "/audit-logs", "/settings"].includes(href) && <span aria-hidden="true" className="block text-xs text-slate-300">Coming in a later phase</span>}
             </Link>
           ))}
         </nav>

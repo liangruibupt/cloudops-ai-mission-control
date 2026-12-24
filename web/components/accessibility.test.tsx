@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./app-shell";
+import { AiAgentPage } from "./ai-agent-page";
 import { ApprovalsPage } from "./approvals-page";
 import { AutomationPage } from "./automation-page";
 import { AuditLogsPage } from "./audit-logs-page";
@@ -62,6 +63,7 @@ const views = [
   ["resource detail", () => <ResourceDetail id="1" />, "No related resources."],
   ["incidents", () => <IncidentsPage />, "Example incident"],
   ["incident workspace", () => <IncidentDetail id="1" />, "No timeline entries."],
+  ["AI agent", () => <AiAgentPage />, "No investigations yet."],
   ["approvals", () => <ApprovalsPage />, /Approval 1:/],
   ["automation", () => <AutomationPage />, "No executions found."],
   ["audit logs", () => <AuditLogsPage />, "No audit logs found."],
