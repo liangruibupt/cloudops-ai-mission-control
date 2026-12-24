@@ -3,6 +3,7 @@ type Listener = () => void;
 const storageKey = "cloudops-demo-token";
 const listeners = new Set<Listener>();
 let token: string | null = null;
+let expiredSession = false;
 let revision = 0;
 let controller = new AbortController();
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -28,8 +29,18 @@ export function tokenExpiry(value: string): number | null {
   }
 }
 
+export function validateDemoToken(value: string): "invalid" | "expired" | null {
+  const trimmed = value.trim();
+  if (!/^[1-9]\d{0,18}\.\d{1,12}\.[0-9a-f]{64}$/.test(trimmed)) return "invalid";
+  return tokenExpiry(trimmed)! <= Date.now() ? "expired" : null;
+}
+
 export function getToken(): string | null {
   return token;
+}
+
+export function hasExpiredSession(): boolean {
+  return expiredSession;
 }
 
 export function getAuthRevision(): number {
@@ -41,10 +52,11 @@ export function subscribeAuth(listener: Listener): () => void {
   return () => { listeners.delete(listener); };
 }
 
-export function setToken(value: string, persist = false): void {
+export function setToken(value: string, persist = false, expired = false): void {
   const next = value.trim() || null;
   const expiry = next ? tokenExpiry(next) : null;
   token = expiry !== null && expiry <= Date.now() ? null : next;
+  expiredSession = expired || (!!next && !token);
   clearTimeout(expiryTimer);
   try {
     if (persist && token) sessionStorage.setItem(storageKey, token);
@@ -57,7 +69,7 @@ export function setToken(value: string, persist = false): void {
   if (token && expiry !== null) {
     const scheduleExpiry = () => {
       const remaining = expiry - Date.now();
-      if (remaining <= 0) clearToken();
+      if (remaining <= 0) setToken("", false, true);
       else expiryTimer = setTimeout(scheduleExpiry, Math.min(remaining, 2147483647));
     };
     scheduleExpiry();
@@ -83,7 +95,7 @@ export async function authFetch(input: RequestInfo | URL, options: RequestInit =
   const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
   const requestRevision = revision;
   const response = await fetch(input, { ...options, signal });
-  if (response.status === 401 && token && requestRevision === revision) clearToken();
+  if (response.status === 401 && token && requestRevision === revision) setToken("", false, true);
   return response;
 }
 
