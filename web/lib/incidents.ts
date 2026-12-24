@@ -57,7 +57,7 @@ export function fetchIncident(id: string, signal?: AbortSignal): Promise<Inciden
   return request(`/incidents/${encodeURIComponent(id)}`, "incident", { signal });
 }
 
-export function fetchRole(signal?: AbortSignal): Promise<{ role: string }> {
+export function fetchRole(signal?: AbortSignal): Promise<{ user_id: number; tenant_id: number; role: string }> {
   return request("/me", "permissions", { signal });
 }
 

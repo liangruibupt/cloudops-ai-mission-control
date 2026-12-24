@@ -4,7 +4,6 @@ import { Placeholder } from "@/components/placeholder";
 const modules: Record<string, string> = {
   incidents: "Incidents",
   automation: "Automation",
-  settings: "Settings",
 };
 
 export default async function ModulePage({ params }: { params: Promise<{ module: string }> }) {
