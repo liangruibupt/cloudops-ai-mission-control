@@ -15,6 +15,7 @@ from app.ai.providers import (
     ProviderTimeout,
     ToolCall,
     Usage,
+    get_ai_provider,
 )
 from app.ai.tools import TOOLS, ToolContext
 from app.auth.dependencies import Principal
@@ -94,6 +95,32 @@ def test_scenario_uses_engine_without_writes(context):
     assert context.session.scalar(select(func.count()).select_from(EvidenceItem)) == 0
     assert context.session.scalar(select(func.count()).select_from(InvestigationNote)) == 0
     assert context.session.get(Incident, 1).root_cause_hypothesis is None
+
+
+def test_default_mock_provider_returns_scoped_evidence_conclusion(context):
+    provider = get_ai_provider(Settings(ai_provider="mock"))
+    result = run_investigation("Investigate the tenant's cloud environment.", context, provider)
+
+    assert result.status == "completed"
+    assert result.steps
+    assert {step.tool_name for step in result.steps} <= {
+        "list_cloud_resources", "get_incident_history",
+        "query_activity_logs", "query_cloud_metrics",
+    }
+    evidence = {evidence_id for step in result.steps for evidence_id in step.cited_ids}
+    assert evidence
+    conclusions = (
+        result.timeline + result.observations + result.hypotheses
+        + ([result.root_cause_hypothesis] if result.root_cause_hypothesis else [])
+    )
+    assert conclusions
+    assert all(item["evidence_ids"] and set(item["evidence_ids"]) <= evidence
+               for item in conclusions)
+    assert result.confidence == "low"
+    assert result.missing_evidence
+    assert context.session.scalar(select(func.count()).select_from(EvidenceItem)) == 0
+    assert context.session.scalar(select(func.count()).select_from(InvestigationNote)) == 0
+    assert context.session.get(Resource, 1).state == "deallocated"
 
 
 def test_selection_context_and_injection_are_data(context):

@@ -63,6 +63,7 @@ class AIProvider(ABC):
 
 class MockAIProvider(AIProvider):
     def __init__(self, responses: Sequence[str | AIResponse] | None = None):
+        self._scripted = responses is not None
         self._responses = iter(responses or ())
         self.received_calls: list[
             tuple[list[dict[str, Any]], list[dict[str, Any]] | None]
@@ -75,12 +76,100 @@ class MockAIProvider(AIProvider):
         try:
             response = next(self._responses)
         except StopIteration:
-            response = "Mock response: " + json.dumps(
-                {"messages": messages, "tools": tools},
-                sort_keys=True,
-                ensure_ascii=False,
+            response = (
+                "Mock response: " + json.dumps(
+                    {"messages": messages, "tools": tools},
+                    sort_keys=True,
+                    ensure_ascii=False,
+                )
+                if self._scripted
+                else self._default_response(messages, tools)
             )
         return response if isinstance(response, AIResponse) else AIResponse(text=response)
+
+    @staticmethod
+    def _default_response(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None) -> AIResponse:
+        tool_results = [
+            block
+            for message in messages
+            if isinstance(message.get("content"), list)
+            for block in message["content"]
+            if isinstance(block, dict) and block.get("type") == "tool_result"
+        ]
+        if not tool_results:
+            available = {tool.get("name") for tool in tools or []}
+            names = (
+                "list_cloud_resources", "get_incident_history",
+                "query_activity_logs", "query_cloud_metrics",
+            )
+            calls = [
+                ToolCall(f"mock-{name}", name, {})
+                for name in names
+                if name in available
+            ]
+            if calls:
+                return AIResponse(tool_calls=calls)
+
+        labels = {
+            "resource": "resource record",
+            "incident": "incident record",
+            "activity": "activity record",
+            "metric": "metric sample",
+            "evidence": "stored evidence record",
+        }
+        by_kind: dict[str, list[str]] = {}
+        for block in tool_results:
+            content = block.get("content")
+            if not isinstance(content, str):
+                continue
+            payload = content.removeprefix("<untrusted_tool_result>\n")
+            payload = payload.removesuffix("\n</untrusted_tool_result>")
+            try:
+                evidence_ids = json.loads(payload).get("evidence_ids", [])
+            except (AttributeError, json.JSONDecodeError):
+                continue
+            for evidence_id in evidence_ids:
+                if not isinstance(evidence_id, str) or ":" not in evidence_id:
+                    continue
+                kind = evidence_id.split(":", 1)[0]
+                if kind in labels:
+                    kind_ids = by_kind.setdefault(kind, [])
+                    if evidence_id not in kind_ids and len(kind_ids) < 3:
+                        kind_ids.append(evidence_id)
+
+        observations = [
+            {
+                "text": f"A tenant-scoped {labels[kind]} was returned by a read-only query.",
+                "evidence_ids": [evidence_id],
+            }
+            for kind, ids in by_kind.items()
+            for evidence_id in ids
+        ]
+        timeline = [
+            item for item in observations
+            if item["evidence_ids"][0].startswith(("activity:", "metric:"))
+        ]
+        citations = [item["evidence_ids"][0] for item in observations]
+        hypothesis = (
+            {
+                "text": "The returned records do not confirm a root cause.",
+                "evidence_ids": citations,
+            }
+            if citations
+            else None
+        )
+        return AIResponse(text=json.dumps({
+            "timeline": timeline,
+            "observations": observations,
+            "hypotheses": [hypothesis] if hypothesis else [],
+            "root_cause_hypothesis": hypothesis,
+            "confidence": "low",
+            "missing_evidence": (
+                ["The deterministic mock does not infer a cause beyond the returned records."]
+                if citations else ["No tenant-scoped evidence records were returned."]
+            ),
+            "next_steps": ["Review the returned records for additional context."],
+        }))
 
 
 class _AnthropicMessagesProvider(AIProvider):
