@@ -109,6 +109,12 @@ class MockAIProvider(AIProvider):
             ]
             if calls:
                 return AIResponse(tool_calls=calls)
+            if not any(name in available for name in names):
+                return AIResponse(text="Mock response: " + json.dumps(
+                    {"messages": messages, "tools": tools},
+                    sort_keys=True,
+                    ensure_ascii=False,
+                ))
 
         labels = {
             "resource": "resource record",
