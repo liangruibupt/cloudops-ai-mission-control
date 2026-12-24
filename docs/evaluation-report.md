@@ -1,5 +1,55 @@
 # Acceptance evaluation
 
+## Phase 7 evidence
+
+On 2026-12-24, independently tested code revision
+`37f4e84291d3643a72c6dbae9ea62cb097f87ca8` on Linux, Python 3.12.16 and
+Node 24.22.1; subsequent changes were documentation only. Results are recorded
+in this report and [PR #104](https://github.com/liangruibupt/cloudops-ai-mission-control/pull/104).
+
+| Command | Result |
+| --- | --- |
+| `python -m app.auth.init_dev` | PASS; created a new local `.env`. |
+| `NEXT_PUBLIC_DEMO_AUTH=true docker compose up -d --build` | PASS; built and started the stack; initializer exited successfully. API `/health` and web `/` returned HTTP 200. |
+| `cd web && npm ci && npx playwright install chromium` | PASS. |
+| `cd web && npx playwright test -c playwright.compose.config.ts` | PASS, **4/4** in 23.0s against the built Compose stack; includes service restart and persistence. |
+| `cd web && npm run test:e2e` | PASS, 4/4 in 14.9s using the separate synthetic SQLite/eager harness. |
+| `pip install -e ".[dev]"` | PASS. |
+| `ruff check .` | PASS. |
+| `python -m pytest -q` | PASS, 380 tests; one Starlette deprecation warning. |
+| `cd web && npm run lint && npm run typecheck && npm test && npm run build` | PASS; 135 tests in 18 files, with a Vite configuration warning. |
+
+The [T5 crew report](https://github.com/liangruibupt/cloudops-ai-mission-control/pull/103#issuecomment-8021519935)
+reports 4/4 Compose tests passing on
+`dc04c8691c760b398158903f7f51a4a08fe359be` after mock-provider remediation.
+The [review](https://github.com/liangruibupt/cloudops-ai-mission-control/pull/103#pullrequestreview-6491365490)
+accepted that report but did not independently run it. The PR's original 3/1
+summary is superseded. The [CI run](https://github.com/liangruibupt/cloudops-ai-mission-control/actions/runs/51515046072)
+passed verify, web and **synthetic** e2e jobs on that head, not Compose acceptance.
+The actual Compose suite uses built web and API images, PostgreSQL, Redis and a
+non-eager Celery worker, with seeded synthetic data, mock AI and simulated
+cloud operations. It checks browser authentication and identity switching,
+CORS, production guard, approvals, worker execution, audit and restart
+persistence ([test source](../web/e2e/compose/stack.spec.ts)).
+The synthetic `npm run test:e2e` instead uses SQLite and eager tasks.
+
+The earlier gaps concerning demo seeding, runtime token entry, CORS and the
+shared PostgreSQL worker are addressed in [Compose configuration](../compose.yaml)
+and the [acceptance suite](../web/e2e/compose/stack.spec.ts). AI Agent and
+Settings are implemented in their [pages](../web/app/ai-agent/page.tsx) and
+[Settings component](../web/components/settings-page.tsx), not placeholders.
+These are implementation and bounded test claims, not production certification.
+
+**Not verified live — no Entra tenant available; mocked tokens only.** Live cloud
+and AI integrations, actual cloud mutations, manual WCAG conformance and real
+worker crash/Redis redelivery remain unverified. Compose restart persistence is
+not a worker-crash or redelivery test. See [accessibility](accessibility.md)
+and [failure recovery](failure-recovery.md). Docker and Chromium were
+available for this local run; there were no environment blockers for the
+checks listed above.
+
+## Previous evaluation (2026-12-23)
+
 Evaluated 2026-12-23 on Linux, Python 3.12.16 and Node 24.22.1.
 The tested code head was `4f647f276d92bde691038ec931c9ebbd85800b4f`;
 this report is a subsequent documentation-only change. The head's
@@ -50,33 +100,20 @@ The checks above exercise these capabilities, not live service integrations.
   Cloud and AI integrations in the evaluated scenarios are mocked or simulated.
 - Automation timeout is detected after the adapter returns; there is no hard
   cancellation. Adapter errors are not classified as transient.
-- Compose seeds no users, has no configured development auth secret or browser
-  CORS, and its worker defaults to a separate SQLite database instead of the
-  API's PostgreSQL database. The production web build does not send development
-  tokens. Thus a successful startup is not an authenticated end-to-end demo.
 - The full accessibility manual checklist is outstanding. The documented
   earlier browser spot check used an unavailable backend; it was not repeated
-  here. AI Agent and Settings navigation destinations are placeholders.
+  here.
 
 ## Reproducible demo
 
 From the repository root, with Docker, Python 3.12 and Node 24 installed.
-The Compose project name below is isolated; its `down -v` deletes its database
-volume. No cloud credentials are required. The password is local and ephemeral.
+Use a disposable local stack: the acceptance suite restarts services and writes
+simulated records. No cloud credentials are required.
 
 ```bash
-export POSTGRES_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
-docker compose -p cloudops-evaluation up --build -d
-docker compose -p cloudops-evaluation ps
-for attempt in $(seq 1 60); do
-  curl -fsS http://127.0.0.1:8000/health && break
-  sleep 2
-done
-curl -f http://127.0.0.1:8000/health
-curl -f -o /dev/null http://127.0.0.1:3000/
-docker compose -p cloudops-evaluation down -v
-unset POSTGRES_PASSWORD
-
+python -m app.auth.init_dev  # once only; refuses to overwrite .env
+NEXT_PUBLIC_DEMO_AUTH=true docker compose up -d --build
+docker compose ps
 pip install -e ".[dev]"
 python -m pytest -q tests/test_resources.py::test_large_inventory_search_filter_sort_and_paging \
   tests/test_agent_e2e.py::test_scenario_c_evidence_and_no_key_in_api_responses \
@@ -87,8 +124,13 @@ cd web
 npm ci
 npx playwright install chromium
 npm run test:e2e
+npx playwright test -c playwright.compose.config.ts
 ```
 
 Playwright starts its own synthetic API and web servers and exercises resource,
-investigation, approval and isolation flows; it is not the Compose deployment.
+investigation, approval and isolation flows for `npm run test:e2e`; it is not
+the Compose deployment. The final command targets the running Compose stack.
+For repeat starts from the root, run
+`NEXT_PUBLIC_DEMO_AUTH=true docker compose up -d --build` without reinitializing.
+`docker compose down -v` from the root deletes the database volume.
 For an interactive API-only walkthrough, see [README](../README.md#api-demo-walkthrough).

@@ -27,6 +27,12 @@ Assets include tenant data and telemetry, user identities and roles, approval
 decisions, audit records, investigation evidence, cloud resources, and
 credentials. A compromised worker, database or broker is outside the
 protection offered by API authorization. Restrict network and operator access.
+The Compose demo uses locally generated signing secrets, and anyone holding a
+token can act as that identity. It is intended only for a
+trusted local environment, not an exposed service. Keep secrets out of
+frontend variables, images and `NEXT_PUBLIC_*`; event-stream token URLs can
+appear in logs. CORS limits browser origins, not network access or identity.
+See [development authentication](auth-dev.md).
 
 ## Threats and controls
 

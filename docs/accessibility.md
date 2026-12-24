@@ -39,5 +39,7 @@ With representative data and both an authorized and restricted account:
 The full checklist, 200% zoom, measured contrast, and screen-reader checks have
 not been completed. The browser spot check used an unavailable backend, so it
 did not exercise live data, permissions, streaming, or real chart rendering.
-The AI Agent and Settings navigation destinations remain explicitly marked as
-future-phase placeholders. Further manual testing may reveal additional issues.
+AI Agent and Settings now have screens (see
+[Compose acceptance tests](../web/e2e/compose/stack.spec.ts)), but those
+screens have not completed this manual checklist. Further manual testing may
+reveal additional issues.

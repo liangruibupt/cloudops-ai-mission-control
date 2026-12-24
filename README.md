@@ -12,13 +12,19 @@
 
 ## Compose startup
 
-Prerequisites: Docker Engine and Docker Compose. No cloud credentials are needed.
+Prerequisites: Docker Engine, Docker Compose and Python 3.12. No cloud credentials are needed.
+From the repository root, initialize once and start the trusted local demo:
 
 ```bash
 python -m app.auth.init_dev
-docker compose up --build
+NEXT_PUBLIC_DEMO_AUTH=true docker compose up -d --build
 docker compose exec api python -m app.auth.dev_token --user operator --ttl 3600
 ```
+
+For subsequent starts, retain `.env` and run
+`NEXT_PUBLIC_DEMO_AUTH=true docker compose up -d --build`; the initializer
+refuses to overwrite it. Set the flag on every Compose invocation that
+recreates the web service for demo token entry.
 
 Open the web UI at http://localhost:3000 and the API at http://localhost:8000
 (health check: http://localhost:8000/health; API docs: http://localhost:8000/docs).
@@ -35,17 +41,17 @@ See [deployment](docs/deployment.md) for the topology and configuration limits.
 
 The API and worker use the same PostgreSQL database. The token CLI supports the
 seeded demo users described in [development authentication](docs/auth-dev.md).
-The Compose web production build does not send development tokens, so use an
-API client for authenticated requests. See [architecture](docs/architecture.md)
-and the API-only local demo below.
+In Settings, enter the minted token to start a local-demo session; switch identity
+or log out there. AI Agent starts and monitors investigations. See
+[development authentication](docs/auth-dev.md) for roles and session limits,
+[architecture](docs/architecture.md), and the API-only local demo below.
 
 `NEXT_PUBLIC_API_BASE_URL` is embedded in the web build; rebuild the web image
-after changing it. The web app's optional `NEXT_PUBLIC_DEV_TOKEN` is sent only in Next.js
-development mode, not by this Compose production build; never use a real secret
-in a `NEXT_PUBLIC_` variable.
+after changing it. Never put signing secrets or tokens in frontend source, an
+image, or any `NEXT_PUBLIC_*` variable.
 
 To stop the services, run `docker compose down`. To reset all database data,
-including users, run `docker compose down -v`, then start again as above.
+including users, run `docker compose down -v`, then use the repeat-start command.
 
 ## Local development
 
@@ -91,9 +97,8 @@ npm run build
 The UI is at http://localhost:3000; the local API is at
 http://localhost:8000, with interactive documentation at
 http://localhost:8000/docs and schema at http://localhost:8000/openapi.json.
-The web development server can use `NEXT_PUBLIC_DEV_TOKEN`. For browser
-requests, configure `CORS_ALLOWED_ORIGINS` as a JSON array of trusted origins
-in the API environment, or use a same-origin proxy.
+For browser requests, configure `CORS_ALLOWED_ORIGINS` as a JSON array of
+trusted origins in the API environment, or use a same-origin proxy.
 
 ### API demo walkthrough
 
@@ -105,7 +110,7 @@ this token outside local development.
 ```bash
 export APP_ENV=development AUTH_MODE=dev
 export DEV_AUTH_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-export NEXT_PUBLIC_DEV_TOKEN="$(python - <<'PY'
+export DEMO_TOKEN="$(python - <<'PY'
 from app.auth.dev import mint_dev_token
 from app.persistence.models import Role, User
 from app.persistence.session import SessionLocal
@@ -132,14 +137,14 @@ for attempt in range(30):
         if attempt == 29:
             raise
         time.sleep(1)
-headers = {"Authorization": "Bearer " + os.environ["NEXT_PUBLIC_DEV_TOKEN"]}
+headers = {"Authorization": "Bearer " + os.environ["DEMO_TOKEN"]}
 for path in ("/api/v1/me", "/api/v1/resources", "/api/v1/incidents", "/api/v1/cost/overview"):
     response = httpx.get("http://127.0.0.1:8000" + path, headers=headers)
     response.raise_for_status()
     print(path, response.json())
 PY
 kill "$API_PID"
-unset NEXT_PUBLIC_DEV_TOKEN DEV_AUTH_SECRET
+unset DEMO_TOKEN DEV_AUTH_SECRET
 ```
 
 Explore incident details and the synchronous investigation in the
@@ -158,18 +163,8 @@ Real-cloud and real-AI calls are not part of this synthetic demo.
 
 ### Verification status
 
-For this documentation update, `pip install -e ".[dev]"`, `ruff check .`,
-`python -m pytest -q`, and all five web install/lint/typecheck/test/build
-commands above were run. Migration and seed were run with `DATABASE_URL`
-pointing to a temporary SQLite database; the API walkthrough was exercised
-against that database on a different local port. The Next development server
-was started on a different port. Compose was built and started using an isolated
-project name and environment-supplied local password; health and web URLs
-returned 200 and the isolated stack and volume were removed. The literal
-`cp .env.example .env`, interactive edit, default-project `docker compose down`,
-and destructive `--reset` commands were not run. Authenticated browser,
-queued-worker, Celery beat, external provider and Entra flows were not verified
-end to end; the standalone worker and beat commands above were not run.
+See the [evaluation report](docs/evaluation-report.md) for dated, scoped
+results and outstanding verification.
 
 ## Authentication and governance
 
