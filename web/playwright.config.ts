@@ -7,6 +7,7 @@ process.env.CLOUDOPS_E2E_DIR ||= join(tmpdir(), `cloudops-e2e-${randomUUID()}`);
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: "**/compose/**",
   fullyParallel: false,
   workers: 1,
   reporter: [["html", { open: "never" }], ["list"]],
