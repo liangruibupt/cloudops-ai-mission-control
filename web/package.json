@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:compose": "playwright test -c playwright.compose.config.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
