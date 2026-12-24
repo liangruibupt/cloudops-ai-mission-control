@@ -21,32 +21,60 @@ services:
       timeout: 5s
       retries: 12
 
-  api:
+  init:
     build: .
-    environment:
+    environment: &app_environment
       DATABASE_URL: "postgresql://cloudops:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/cloudops"
       REDIS_URL: redis://redis:6379/0
       APP_ENV: development
+      AUTH_MODE: ${AUTH_MODE:-dev}
+      DEV_AUTH_SECRET: ${DEV_AUTH_SECRET:?run python -m app.auth.init_dev}
+      DEMO_SEED_USERS: ${DEMO_SEED_USERS:-false}
+      CORS_ALLOWED_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5-20250929}
+      FOUNDRY_ENDPOINT: ${FOUNDRY_ENDPOINT:-}
+      FOUNDRY_API_KEY: ${FOUNDRY_API_KEY:-}
+      FOUNDRY_DEPLOYMENT: ${FOUNDRY_DEPLOYMENT:-}
+      CLOUD_PROVIDER: ${CLOUD_PROVIDER:-simulation}
+      AZURE_SUBSCRIPTION_ID: ${AZURE_SUBSCRIPTION_ID:-}
+      AWS_REGION: ${AWS_REGION:-}
+      ENTRA_ISSUER: ${ENTRA_ISSUER:-}
+      ENTRA_AUDIENCE: ${ENTRA_AUDIENCE:-}
+      ENTRA_JWKS_URL: ${ENTRA_JWKS_URL:-}
+      ENTRA_TENANT_MAP: "${ENTRA_TENANT_MAP:-{}}"
+      ENTRA_READER_ROLE: ${ENTRA_READER_ROLE:-CloudOps.Reader}
+      ENTRA_CLOUD_ADMIN_ROLE: ${ENTRA_CLOUD_ADMIN_ROLE:-CloudOps.CloudAdmin}
+      ENTRA_APPROVAL_ADMIN_ROLE: ${ENTRA_APPROVAL_ADMIN_ROLE:-CloudOps.ApprovalAdmin}
     command: >-
       sh -c "alembic upgrade head &&
-      python -m app.simulation seed --seed 42 --if-empty &&
-      exec uvicorn app.main:app --host 0.0.0.0 --port 8000"
-    ports:
-      - "127.0.0.1:8000:8000"
+      python -m app.simulation seed --seed 42 --if-empty"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
+  api:
+    build: .
+    environment: *app_environment
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
   worker:
     build: .
-    environment:
-      REDIS_URL: redis://redis:6379/0
+    environment: *app_environment
     command: celery -A app.workflows.celery_app:celery_app worker --loglevel=info
     depends_on:
       redis:
         condition: service_healthy
+      init:
+        condition: service_completed_successfully
 
   web:
     build:

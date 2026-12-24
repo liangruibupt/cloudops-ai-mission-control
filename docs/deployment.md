@@ -18,22 +18,37 @@ automatically load it into the application process.
 | Postgres | Persistent application, evidence, approval and audit data. Back up, test restoration, and limit access. |
 | Redis | Celery broker and authenticated request rate limits. Restrict access and protect transport and credentials appropriate to the deployment. |
 
-Compose starts Postgres, Redis, API, worker and web; the API runs migrations
-and seeds simulation data on startup. It binds web and API to localhost.
-It is not a production manifest: notably the worker receives only `REDIS_URL`,
-not the API's `DATABASE_URL`, and no beat service is provided. Production
-orchestration must supply a shared Postgres URL to API and worker, configure
-the other needed settings for each process, and operate beat separately.
+Compose starts Postgres, Redis, a one-shot initializer, API, worker and web.
+The initializer completes migrations and simulation seeding before the API
+and worker start; both share the same database, Redis, auth and provider
+settings. It binds web and API to localhost. Compose does not provide beat.
+Production orchestration must configure each process and operate beat separately.
 Do not expose development authentication or the unprotected local Redis setup
 to untrusted networks.
 
-For local Compose startup, the Compose-only `POSTGRES_PASSWORD` is required;
-it is not a `Settings` variable and therefore is not in `.env.example`.
-Supply a unique URL-safe local password securely in the shell or an untracked
-Compose `.env` file, then run `docker compose up --build`. Compose also accepts
+For local Compose startup, run these commands from the repository root:
+
+```sh
+python -m app.auth.init_dev
+docker compose up --build
+docker compose exec api python -m app.auth.dev_token --user operator --ttl 3600
+```
+
+The helper creates a private, git-ignored `.env` with random PostgreSQL and
+development signing secrets and opts into demo-user seeding. It refuses to
+overwrite an existing `.env`; keep this file and minted tokens private. To opt
+out, set `DEMO_SEED_USERS=false` before starting. The users are added only in
+development with dev auth, and only to the two synthetic tenants. Existing
+users are not modified; reruns do not duplicate them. This is not a production
+bootstrap mechanism. See [development auth](auth-dev.md) for user roles.
+
+Compose also accepts
 the optional web build input `NEXT_PUBLIC_API_BASE_URL` (default
-`http://localhost:8000`). Neither input is automatically propagated as an
-application setting. See [README](../README.md) for the local workflow.
+`http://localhost:8000`). Secrets are runtime settings, never build arguments.
+The Compose CORS allowlist is exactly `http://localhost:3000` and
+`http://127.0.0.1:3000`. Outside Compose, configure `CORS_ALLOWED_ORIGINS` as a
+JSON array of trusted origins; it defaults to empty and wildcards are rejected.
+See [README](../README.md) for the local workflow.
 
 ## Configuration and identity
 

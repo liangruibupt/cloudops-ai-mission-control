@@ -7,6 +7,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import delete, insert, select, text
 
+from app.core.config import get_settings
 from app.persistence.base import Base
 from app.persistence.models import (
     ActivityEvent,
@@ -20,6 +21,7 @@ from app.persistence.models import (
     MetricSample,
     Resource,
     ResourceRelationship,
+    Role,
     Tenant,
     User,
 )
@@ -41,6 +43,32 @@ MODELS = (
     EvidenceItem,
 )
 TIME_FIELDS = {"last_synced_at", "timestamp", "detected_at"}
+DEMO_USERS = {
+    "viewer": (1, Role.viewer),
+    "operator": (1, Role.operator),
+    "requester": (1, Role.operator),
+    "approval-admin": (1, Role.admin),
+    "tenant2": (2, Role.viewer),
+}
+
+
+def seed_demo_users(connection) -> None:
+    settings = get_settings()
+    if not (settings.demo_seed_users and settings.auth_mode == "dev"
+            and (settings.app_env or "").lower() == "development"):
+        return
+    tenants = dict(connection.execute(select(Tenant.id, Tenant.name)).all())
+    if any(tenants.get(i) != f"Synthetic tenant {i}" for i in (1, 2)):
+        return
+    for name, (tenant_id, role) in DEMO_USERS.items():
+        external_id = f"demo:{name}"
+        exists = connection.scalar(
+            select(User.id).where(User.tenant_id == tenant_id, User.external_id == external_id)
+        )
+        if exists is None:
+            connection.execute(insert(User).values(
+                tenant_id=tenant_id, external_id=external_id, role=role
+            ))
 
 
 def seed_database(seed: int, reset: bool = False, if_empty: bool = False) -> bool:
@@ -57,6 +85,7 @@ def seed_database(seed: int, reset: bool = False, if_empty: bool = False) -> boo
             connection.execute(select(table).limit(1)).first() for table in tables
         ):
             if if_empty:
+                seed_demo_users(connection)
                 return False
             raise ValueError(
                 "Database is not empty; use --reset to delete existing data."
@@ -88,6 +117,7 @@ def seed_database(seed: int, reset: bool = False, if_empty: bool = False) -> boo
                     ),
                     {"table_name": table.name},
                 )
+        seed_demo_users(connection)
     return True
 
 

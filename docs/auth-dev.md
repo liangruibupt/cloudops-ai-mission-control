@@ -6,8 +6,20 @@ explicitly `dev` or `development` and `DEV_AUTH_SECRET` is set. Use a strong,
 unique secret supplied through the environment; never commit it. Changing the
 secret invalidates existing tokens.
 
-Create a tenant and user in the database, then mint a token for the user's ID
-in a Python shell using the same environment as the application:
+For the local Compose demo, follow the initialization steps in the
+[deployment guide](deployment.md). The opt-in demo users are `viewer`,
+`operator`, `requester`, `approval-admin`, and `tenant2`. The requester and
+operator have the operator role, the approval-admin has the admin role, and
+tenant2 is a viewer in the second synthetic tenant. Mint a token inside the
+API container:
+
+```sh
+docker compose exec api python -m app.auth.dev_token --user operator --ttl 3600
+```
+
+The CLI only works with development dev authentication and looks up an existing,
+enabled demo user. Alternatively, create a tenant and user and mint a token for
+the user's ID in a Python shell using the application environment:
 
 ```python
 from app.auth.dev import mint_dev_token

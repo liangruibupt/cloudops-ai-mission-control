@@ -35,11 +35,9 @@ configured. Celery beat is not started by Compose and is needed for periodic
 recovery; see [failure recovery](failure-recovery.md) and
 [automation](automation.md).
 
-Compose starts PostgreSQL, Redis, API, worker and web. **The supplied worker
-does not receive the API's `DATABASE_URL`**, so it defaults to its own SQLite
-database, not Compose PostgreSQL. Queued work requires a shared database
-configuration for API and worker; the Compose stack as supplied is not an
-end-to-end queued-work demo.
+Compose starts PostgreSQL, Redis, an initializer, API, worker and web. The
+initializer runs migrations and seeds before the API and worker start. Both
+processes share the PostgreSQL database and Redis broker.
 
 See the [ERD](erd.md), [API reference](api.md),
 [event correlation](event-correlation.md), [dashboard](dashboard.md),
