@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,7 +12,13 @@ import { subscribeAuth } from "@/lib/auth";
 import { useAuth } from "./providers";
 
 function message(error: Error) {
-  return error instanceof ResourceApiError && [401, 403].includes(error.status) ? "Permission denied." : error.message;
+  if (error instanceof ResourceApiError) {
+    if (error.status === 401) return "Session expired. Enter a new token.";
+    if (error.status === 403) return "Permission denied.";
+    if (error.status === 400 || error.status === 422) return "Invalid investigation request. Check your question and try again.";
+    if (error.status === 429) return "Too many requests. Please try again later.";
+  }
+  return error.message;
 }
 
 function Citations({ item, investigation, prefix }: { item: Citation; investigation: InvestigationDetail; prefix: string }) {
@@ -27,6 +34,7 @@ export function InvestigationPanel({ incidentId }: { incidentId?: number }) {
   const client = useQueryClient();
   const [selected, setSelected] = useState<number | null>(null);
   const [question, setQuestion] = useState("");
+  const [validationError, setValidationError] = useState("");
   const [streamError, setStreamError] = useState(false);
   const role = useQuery({ queryKey: ["role"], queryFn: ({ signal }) => fetchRole(signal), retry: false });
   const history = useQuery({ queryKey: ["investigations"], queryFn: ({ signal }) => listInvestigations(signal), retry: false });
@@ -68,12 +76,19 @@ export function InvestigationPanel({ incidentId }: { incidentId?: number }) {
     {role.isPending ? <p role="status">Loading permissions...</p> : role.isError ? <p role="alert">{message(role.error)}</p> : !writable ? <p>Permission denied. Viewers cannot start investigations.</p> : (
       <form className="space-y-2" onSubmit={(event) => {
         event.preventDefault();
-        if (question.trim()) start.mutate(question.trim());
+        if (!question.trim()) {
+          setValidationError("Enter a question to start an investigation.");
+          return;
+        }
+        setValidationError("");
+        start.mutate(question.trim());
       }}>
         <label className="block">Ask a question
-          <textarea className="block w-full rounded border p-2" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={10000} required placeholder="Why was my Azure VM unexpectedly deallocated at 04:30?" />
+          <textarea className="block w-full rounded border p-2" value={question} onChange={(event) => { setQuestion(event.target.value); setValidationError(""); }} maxLength={10000} required aria-invalid={!!validationError} placeholder="Why was my Azure VM unexpectedly deallocated at 04:30?" />
         </label>
         <Button disabled={start.isPending}>Start investigation</Button>
+        {validationError && <p role="alert">{validationError}</p>}
+        {start.isPending && <p role="status">Starting investigation...</p>}
       </form>
     )}
     {start.isError && <p role="alert">{message(start.error)}</p>}
@@ -83,7 +98,7 @@ export function InvestigationPanel({ incidentId }: { incidentId?: number }) {
     {selected !== null && (detail.isPending ? <p role="status">Loading investigation...</p> : detail.isError ? <p role="alert">{message(detail.error)} <button className="underline" onClick={() => detail.refetch()}>Retry</button></p> : item && <div className="space-y-3">
       <h3 className="font-semibold">{item.question}</h3>
       <p>Provider: {item.provider}{item.is_mock && <strong> · Mock AI provider</strong>}</p>
-      <p>Status: {item.status} · Progress: {item.progress}%</p>
+      <p role="status" aria-live="polite">Status: {item.status} · Progress: {item.progress}%</p>
       {item.error && <p role="alert">{item.error}</p>}
       {streamError && <p role="alert">Live updates disconnected. Reconnecting...</p>}
       {writable && !isTerminal(item.status) && <Button variant="outline" disabled={cancel.isPending || item.cancel_requested} onClick={() => cancel.mutate(item.id)}>{item.cancel_requested ? "Cancellation requested" : "Cancel investigation"}</Button>}
@@ -101,6 +116,7 @@ export function InvestigationPanel({ incidentId }: { incidentId?: number }) {
         <section><h4 className="font-semibold">Root cause hypothesis (unconfirmed)</h4>{result.root_cause_hypothesis ? <ul><Citations item={result.root_cause_hypothesis} investigation={item} prefix={prefix} /></ul> : <p>None reported.</p>}</section>
         <p>Confidence: {result.confidence}</p>
         {(["missing_evidence", "next_steps"] as const).map((key) => <section key={key}><h4 className="font-semibold">{key === "missing_evidence" ? "Missing evidence" : "Next steps"}</h4>{result[key].length ? <ul>{result[key].map((text, index) => <li key={index}>{text}</li>)}</ul> : <p>None reported.</p>}</section>)}
+        <p>Changes to cloud resources require review through the <Link className="underline" href="/approvals">approval workflow</Link>; this investigation does not perform them.</p>
       </>}
     </div>)}
   </Card>;
